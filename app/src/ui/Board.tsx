@@ -4,7 +4,6 @@ import { WIND } from '../game/tiles.ts';
 import { Tile } from './Tile.tsx';
 import { MeldView } from './Meld.tsx';
 
-const NAMES = ['', '下家', '対面', '上家'];
 
 export function Board({ s, size, open }: { s: TableState; size: number; open: string[][] | null }) {
   const tw = Math.floor(size / 19);
@@ -32,7 +31,6 @@ export function Board({ s, size, open }: { s: TableState; size: number; open: st
             </div>
             {rel !== 0 && (
               <div className="edge">
-                <span className="op-name" style={rel === 2 ? { transform: 'rotate(180deg)' } : undefined}>{NAMES[rel]}</span>
                 <span className="op-hand">
                   {Array.from({ length: count }, (_, i) => (
                     <span key={i} className={count % 3 === 2 && i === count - 1 ? 'op-drawn' : undefined}><Tile pai={shown?.[i]} w={hw} back={!shown?.[i]} /></span>

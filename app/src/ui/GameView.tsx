@@ -161,7 +161,7 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
           {table.melds[seat].map((m, i) => <MeldView key={i} m={m} owner={seat} w={Math.floor(tw * 0.8)} />)}
         </span>
       </div>
-      <div className="hand">
+      <div className="hand" style={{ paddingLeft: Math.max(2, Math.floor((width - 14 * tw - 22) / 2)) }}>
         {hand.map((t, i) => <Tile key={`${i}${t}`} pai={t} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(t)} onClick={legal && canDiscard(t) ? () => tapTile(t, false) : undefined} lift={bestPai !== null && kindOf(bestPai) === kindOf(t) && bestPai === t} />)}
         {drawn && <span className="gap" />}
         {drawn && <Tile pai={drawn} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(drawn)} onClick={legal && canDiscard(drawn) ? () => tapTile(drawn, true) : undefined} lift={bestPai === drawn} />}
