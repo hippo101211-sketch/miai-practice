@@ -10,7 +10,22 @@ import { MeldView } from './Meld.tsx';
 import { HintPanel } from './HintPanel.tsx';
 import { GameEnd, RevealView } from './Dialogs.tsx';
 
-export interface Settings { half: boolean; bot: string; hint: boolean; pace: number; autoHint: boolean }
+export interface Settings { half: boolean; bot: string; hint: boolean; pace: number; autoHint: boolean; noCall: boolean; autoHora: boolean; autoGiri: boolean }
+
+const CALLS = new Set(['chi', 'pon', 'daiminkan']);
+
+/** The move the toggles make on their own, or -1 when the player should choose. */
+function autoMove(l: Action[], st: Settings): number {
+  const hora = l.findIndex(a => a.type === 'hora');
+  if (hora >= 0) return st.autoHora ? hora : -1;
+  const none = l.findIndex(a => a.type === 'none');
+  if (st.noCall && none >= 0 && l.every(a => a.type === 'none' || CALLS.has(a.type))) return none;
+  const giri = l.findIndex(a => a.type === 'dahai' && a.tsumogiri);
+  if (st.autoGiri && giri >= 0) return giri;
+  // After riichi the drawn tile is the only discard.
+  if (l.length === 1 && l[0].type === 'dahai') return 0;
+  return -1;
+}
 
 const NAMES = ['あなた', 'Miai（下家）', 'Miai（対面）', 'Miai（上家）'];
 
@@ -35,7 +50,9 @@ function label(a: Action): string {
   }
 }
 
-export function GameView({ ai, settings, onHome }: { ai: AiClient; settings: Settings; onHome: () => void }) {
+export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; settings: Settings; onSettings: (p: Partial<Settings>) => void; onHome: () => void }) {
+  const settingsRef = React.useRef(settings);
+  settingsRef.current = settings;
   const width = useWidth();
   const [seat] = React.useState(() => Math.floor(Math.random() * 4));
   const [round, setRound] = React.useState(0);
@@ -55,7 +72,11 @@ export function GameView({ ai, settings, onHome }: { ai: AiClient; settings: Set
   React.useEffect(() => {
     const d = new Driver(ai, {
       onEvents: ev => setTable(t => applyEvents(t, ev)),
-      onDecision: l => new Promise<number>(res => { choose.current = res; setLegal(l); }),
+      onDecision: l => {
+        const i = autoMove(l, settingsRef.current);
+        if (i >= 0) return new Promise<number>(res => setTimeout(() => res(i), 250));
+        return new Promise<number>(res => { choose.current = res; setLegal(l); });
+      },
       onReveal: r => new Promise<void>(res => { next.current = res; setReveal(r); }),
       onGameEnd: s => setEnd(s),
     });
@@ -74,6 +95,12 @@ export function GameView({ ai, settings, onHome }: { ai: AiClient; settings: Set
     driver.current.hint().then(r => { if (live) setHint(r); }).catch(() => { if (live) setHint(null); });
     return () => { live = false; };
   }, [legal, hintOpen]);
+
+  React.useEffect(() => {
+    if (!legal) return;
+    const i = autoMove(legal, settings);
+    if (i >= 0) act(i);
+  }, [settings.noCall, settings.autoHora, settings.autoGiri]);
 
   const act = (i: number) => { const f = choose.current; choose.current = null; setLegal(null); setHint(null); f?.(i); };
   const hand = table.hand;
@@ -96,7 +123,12 @@ export function GameView({ ai, settings, onHome }: { ai: AiClient; settings: Set
       <div className="topbar">
         <button className="link" onClick={() => { if (confirm('対局をやめてトップに戻りますか？')) onHome(); }}>← やめる</button>
         <span className="muted small">Miai Mahjong by nanomena</span>
-        {settings.hint && <button className={`hint-toggle${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント{hintOpen ? 'ON' : 'OFF'}</button>}
+      </div>
+      <div className="toggles">
+        <button className={`tg${settings.noCall ? '' : ' on'}`} onClick={() => onSettings({ noCall: !settings.noCall })}>鳴き{settings.noCall ? 'なし' : 'あり'}</button>
+        <button className={`tg${settings.autoHora ? ' on' : ''}`} onClick={() => onSettings({ autoHora: !settings.autoHora })}>自動和了{settings.autoHora ? 'ON' : 'OFF'}</button>
+        <button className={`tg${settings.autoGiri ? ' on' : ''}`} onClick={() => onSettings({ autoGiri: !settings.autoGiri })}>ツモ切り{settings.autoGiri ? 'ON' : 'OFF'}</button>
+        {settings.hint && <button className={`tg${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント{hintOpen ? 'ON' : 'OFF'}</button>}
       </div>
       <Board s={table} size={width} names={NAMES} />
       <div className="legend"><span className="sw giri" />ツモ切り　<span className="sw" />手出し　<span className="sw called" />鳴かれた牌</div>

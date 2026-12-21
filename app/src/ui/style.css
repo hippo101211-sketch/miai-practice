@@ -94,3 +94,7 @@ a { color: #9fd8ff; }
 .row { display: flex; gap: 8px; justify-content: center; }
 .card button { border-color: #888; color: #222; background: #e9e4d2; }
 .card button.primary { background: #e0a526; border-color: #e0a526; }
+
+.toggles { display: flex; gap: 6px; justify-content: flex-end; padding: 0 8px 4px; }
+.toggles .tg { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #1b3a2e; color: #cfe; }
+.toggles .tg.on { background: #3f8a66; border-color: #6cc79a; color: #fff; font-weight: 700; }

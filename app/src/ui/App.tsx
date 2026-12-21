@@ -3,7 +3,7 @@ import { AiClient } from '../ai/client.ts';
 import { GameView, type Settings } from './GameView.tsx';
 
 const KEY = 'mj-settings-v1';
-const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
+const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
 
 let shared: AiClient | null = null;
 
@@ -29,7 +29,7 @@ export function App() {
     }
   };
 
-  if (screen === 'game' && shared) return <GameView ai={shared} settings={settings} onHome={() => setScreen('home')} />;
+  if (screen === 'game' && shared) return <GameView ai={shared} settings={settings} onSettings={set} onHome={() => setScreen('home')} />;
   return (
     <div className="screen home">
       <h1>麻雀練習</h1>
