@@ -79,7 +79,8 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
     const d = new Driver(ai, {
       onEvents: ev => {
         if (settingsRef.current.sound) {
-          if (ev.some(e => ['chi', 'pon', 'daiminkan', 'ankan', 'kakan', 'reach'].includes(e.type))) playSound('call');
+          if (ev.some(e => e.type === 'reach')) playSound('riichi');
+          else if (ev.some(e => ['chi', 'pon', 'daiminkan', 'ankan', 'kakan'].includes(e.type))) playSound('call');
           else if (ev.some(e => e.type === 'dahai')) playSound('tile');
         }
         const said = callsIn(ev, seat);

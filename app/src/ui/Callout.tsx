@@ -14,9 +14,19 @@ export function Callout({ calls, onDone }: { calls: Call[]; onDone: () => void }
   const c = calls[0];
   React.useEffect(() => {
     if (!c) return;
-    const t = setTimeout(onDone, c.riichi ? 1500 : 900);
+    const t = setTimeout(onDone, c.riichi ? 1900 : 1000);
     return () => clearTimeout(t);
   }, [c?.id]);
   if (!c) return null;
-  return <div key={c.id} className={`callout${c.riichi ? ' riichi' : ''}`} role="status"><b>{c.text}</b><span>{c.who}</span></div>;
+  return (
+    <div key={c.id} className={`callout ${c.riichi ? 'riichi' : 'call'}`} role="status" aria-label={`${c.who} ${c.text}`}>
+      <i className="co-dim" />
+      {c.riichi && <i className="co-rays" />}
+      <i className="co-band" />
+      <div className="co-text" aria-hidden="true">{[...c.text].map((ch, i) => <b key={i} style={{ animationDelay: `${0.12 + i * 0.09}s` }}>{ch}</b>)}</div>
+      {c.riichi && <i className="co-stick" />}
+      {c.riichi && <i className="co-flash" />}
+      <span className="co-who" aria-hidden="true">{c.who}</span>
+    </div>
+  );
 }
