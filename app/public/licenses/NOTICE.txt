@@ -1,4 +1,4 @@
-麻雀練習（Miai）— notices
+目細麻雀— notices
 
 This app bundles the following. Each keeps its own license (files in this folder).
 

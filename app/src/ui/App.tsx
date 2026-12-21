@@ -32,7 +32,7 @@ export function App() {
   if (screen === 'game' && shared) return <GameView ai={shared} settings={settings} onSettings={set} onHome={() => setScreen('home')} />;
   return (
     <div className="screen home">
-      <h1>麻雀練習</h1>
+      <h1>目細麻雀</h1>
       <p className="credit">AI：<a href="https://riichi.miai.moe/" target="_blank" rel="noreferrer">Miai Mahjong by nanomena</a></p>
       <p className="muted">Miai 3人と対局しながら、ヒントで「Miai ならどう打つか」と「なぜその手か」を確認できます。すべてこの端末の中で動きます。</p>
       <div className="opts">
