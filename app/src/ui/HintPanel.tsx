@@ -1,13 +1,15 @@
 import React from 'react';
 import type { StepAnalysisResult } from '../ai/protocol.ts';
-import { nameOfIndex, shantenText, type Explanation } from '../hint/explain.ts';
+import { explain, nameOfIndex, shantenText, type MjaiEvent } from '../hint/explain.ts';
 import { Tile } from './Tile.tsx';
 
 const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
 const risk = (x: number | null) => (x === null ? '—' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
 
-export function HintPanel({ result, ex, left, onClose }: { left: Record<string, number>; result: StepAnalysisResult | null | 'loading'; ex: Explanation | null; onClose: () => void }) {
+export function HintPanel({ result, events, seat, hand, left, onClose }: { left: Record<string, number>; result: StepAnalysisResult | null | 'loading'; events: MjaiEvent[]; seat: number; hand: string[]; onClose: () => void }) {
   if (result === 'loading') return <div className="hint"><div className="hint-head"><b>Miai の考え</b><button onClick={onClose}>×</button></div><p className="muted">Miai が考えています…</p></div>;
+  if (!result || !result.top_k.length) return null;
+  const ex = explain(result, events, seat, hand);
   if (!ex) return null;
   const lines = [ex.pick, ...ex.others];
   const lv = ex.pick.leave;
@@ -46,17 +48,5 @@ export function HintPanel({ result, ex, left, onClose }: { left: Record<string, 
       )}
       <p className="muted small">数値は Miai（Miai Mahjong by nanomena）の予測。理由の文章はこのアプリの規則で作っています。</p>
     </div>
-  );
-}
-
-/** Miai's top moves in one line, right above the hand. A tap goes to the full explanation. */
-export function HintBar({ result, ex }: { result: StepAnalysisResult | null | 'loading'; ex: Explanation | null }) {
-  if (!ex) return <div className="hint-bar"><span className="muted">{result === 'loading' ? 'Miai が考えています…' : ''}</span></div>;
-  return (
-    <button className="hint-bar on" onClick={() => document.querySelector('.hint')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
-      <span className="hb-best">{ex.pick.label} {pct(ex.pick.p)}</span>
-      {ex.others.filter(o => o.p >= 0.01).slice(0, 2).map((o, i) => <span key={i} className="hb-alt">{o.label} {pct(o.p)}</span>)}
-      <span className="hb-more">理由▼</span>
-    </button>
   );
 }

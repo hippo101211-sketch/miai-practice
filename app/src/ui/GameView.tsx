@@ -7,8 +7,7 @@ import { kindOf, sortTiles, tileJa } from '../game/tiles.ts';
 import { Board } from './Board.tsx';
 import { Tile } from './Tile.tsx';
 import { MeldView } from './Meld.tsx';
-import { HintBar, HintPanel } from './HintPanel.tsx';
-import { explain } from '../hint/explain.ts';
+import { HintPanel } from './HintPanel.tsx';
 import { GameEnd, RevealView } from './Dialogs.tsx';
 import { TileCounter } from './TileCounter.tsx';
 import { unseen } from '../game/count.ts';
@@ -137,7 +136,7 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
   const best = hint && hint !== 'loading' ? hint.top_k[0]?.mjai : null;
   const bestPai = best && (best.type === 'dahai' || best.type === 'reach_dahai') ? (best.pai as string) : null;
   const tw = Math.floor((width - 16) / 15.2);
-  const ex = React.useMemo(() => (hint && hint !== 'loading' && legal ? explain(hint, table.events, seat, drawn ? sortTiles([...hand, drawn]) : hand) : null), [hint, legal, table]);
+  const concealed = drawn ? sortTiles([...hand, drawn]) : hand;
 
   if (error) return <div className="screen"><p className="error">エラー：{error}</p><button onClick={onHome}>トップへ</button></div>;
   return (
@@ -147,22 +146,21 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
       <div className="toggles">
-        <button className={`tg${settings.noCall ? '' : ' on'}`} onClick={() => onSettings({ noCall: !settings.noCall })}>鳴き</button>
-        <button className={`tg${settings.autoHora ? ' on' : ''}`} onClick={() => onSettings({ autoHora: !settings.autoHora })}>自動和了</button>
-        <button className={`tg${settings.autoGiri ? ' on' : ''}`} onClick={() => onSettings({ autoGiri: !settings.autoGiri })}>ツモ切り</button>
-        {settings.hint && <button className={`tg${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント</button>}
+        <button className={`tg${settings.noCall ? '' : ' on'}`} onClick={() => onSettings({ noCall: !settings.noCall })}>鳴き{settings.noCall ? 'なし' : 'あり'}</button>
+        <button className={`tg${settings.autoHora ? ' on' : ''}`} onClick={() => onSettings({ autoHora: !settings.autoHora })}>自動和了{settings.autoHora ? 'ON' : 'OFF'}</button>
+        <button className={`tg${settings.autoGiri ? ' on' : ''}`} onClick={() => onSettings({ autoGiri: !settings.autoGiri })}>ツモ切り{settings.autoGiri ? 'ON' : 'OFF'}</button>
+        {settings.hint && <button className={`tg${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント{hintOpen ? 'ON' : 'OFF'}</button>}
         <button className={`tg${settings.counter ? ' on' : ''}`} onClick={() => onSettings({ counter: !settings.counter })}>残り牌</button>
         <button className={`tg${settings.openHands ? ' on' : ''}`} onClick={() => onSettings({ openHands: !settings.openHands })}>手牌公開</button>
         <button className={`tg${settings.sound ? ' on' : ''}`} onClick={() => onSettings({ sound: !settings.sound })}>音</button>
       </div>
       <Board s={table} size={width} open={open} />
-      <div className="legend"><span className="sw giri" />ツモ切り　<span className="sw" />手出し　<span className="sw called" />鳴かれた牌
-
+      <div className="legend"><span className="sw giri" />ツモ切り　<span className="sw" />手出し　<span className="sw called" />鳴かれた牌</div>
+      <div className="me-row">
         <span className="me-melds">
           {table.melds[seat].map((m, i) => <MeldView key={i} m={m} owner={seat} w={Math.floor(tw * 0.8)} />)}
         </span>
       </div>
-      {hintOpen && settings.hint && <HintBar result={hint} ex={ex} />}
       <div className="hand">
         {hand.map((t, i) => <Tile key={`${i}${t}`} pai={t} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(t)} onClick={legal && canDiscard(t) ? () => tapTile(t, false) : undefined} lift={bestPai !== null && kindOf(bestPai) === kindOf(t) && bestPai === t} />)}
         {drawn && <span className="gap" />}
@@ -174,7 +172,7 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
         {!legal && !reveal && !end && <span className="muted small">Miai が考えています…</span>}
       </div>
       {settings.counter && <TileCounter left={left} width={width} />}
-      {hintOpen && legal && <HintPanel left={left} result={hint} ex={ex} onClose={() => setHintOpen(false)} />}
+      {hintOpen && legal && <HintPanel left={left} result={hint} events={table.events} seat={seat} hand={concealed} onClose={() => setHintOpen(false)} />}
       {reveal && <RevealView r={reveal} seat={seat} names={NAMES} oya={table.oya} onNext={() => { const f = next.current; next.current = null; setReveal(null); f?.(); }} />}
       {end && <GameEnd scores={end} seat={seat} names={NAMES} onAgain={() => setRound(r => r + 1)} onHome={onHome} />}
     </div>
