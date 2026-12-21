@@ -116,35 +116,13 @@ a { color: #9fd8ff; }
 .cnt.c1 { color: #ffb4a8; }
 .accept { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; margin: 6px 0; }
 .board-wrap { position: relative; }
-/* Riichi and calls announced over the table. */
-.callout { --band: linear-gradient(90deg, #0b2a4a, #1f6fb5 50%, #0b2a4a); --edge: #9fd8ff; --size: 62px; --dur: 1s;
-  position: absolute; inset: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 10; border-radius: 6px; animation: co-out var(--dur) linear both; }
-.callout.riichi { --band: linear-gradient(90deg, #120304, #a3120f 30%, #d8301c 50%, #a3120f 70%, #120304); --edge: #ffd76a; --size: 88px; --dur: 1.9s; }
-.callout > i { position: absolute; display: block; }
-.co-dim { inset: 0; background: rgba(0,0,0,.35); }
-.riichi .co-dim { background: radial-gradient(circle, rgba(40,0,0,.45), rgba(0,0,0,.82)); }
-.co-rays { inset: -45%; background: repeating-conic-gradient(rgba(255,205,110,.5) 0 1.3deg, transparent 1.3deg 7deg, rgba(255,90,50,.35) 7deg 7.9deg, transparent 7.9deg 13deg);
-  -webkit-mask-image: radial-gradient(circle, transparent 24%, #000 58%); mask-image: radial-gradient(circle, transparent 24%, #000 58%); animation: co-rays var(--dur) ease-out both; }
-.co-band { left: -15%; right: -15%; top: 50%; height: calc(var(--size) * 1.25); margin-top: calc(var(--size) * -.625); background: var(--band); border-block: 3px solid var(--edge); box-shadow: 0 0 26px var(--edge); animation: co-band .26s cubic-bezier(.1,.9,.2,1) both; }
-.co-text { position: relative; display: flex; transform: rotate(-7deg) skewX(-8deg); }
-.co-text b { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-size: var(--size); line-height: 1.2; font-weight: 900; padding: 0 .02em;
-  background: linear-gradient(#fff 18%, #e3f3ff 45%, #7fbfee 56%, #fff 82%); -webkit-background-clip: text; background-clip: text; color: transparent;
-  -webkit-text-stroke: 1.5px rgba(255,255,255,.85); filter: drop-shadow(0 3px 0 #04101d) drop-shadow(0 0 8px rgba(0,0,0,.7)); animation: co-slam .24s cubic-bezier(.2,.9,.3,1) both; }
-.riichi .co-text b { background-image: linear-gradient(#fffbe0 15%, #ffd54a 44%, #b86a08 55%, #ffe58a 72%, #fff6c8 90%); -webkit-text-stroke: 2px #fff3b8; filter: drop-shadow(0 4px 0 #3a0500) drop-shadow(0 0 12px rgba(255,120,30,.9)); }
-.co-stick { left: 50%; top: calc(50% + var(--size) * .92); width: 46%; height: 11px; margin-left: -23%; border-radius: 6px; background: radial-gradient(circle at 50% 50%, #d3261b 0 4px, transparent 4.5px), linear-gradient(#fff, #e6dfc8); box-shadow: 0 0 14px #ffd76a, 0 2px 4px rgba(0,0,0,.6); animation: co-stick .4s .42s cubic-bezier(.1,.9,.25,1) both; }
-.co-flash { inset: 0; background: #fff; animation: co-flash .5s .36s ease-out both; }
-.co-who { position: absolute; top: calc(50% - var(--size) * 1.18); font-size: 16px; font-weight: 800; letter-spacing: .2em; text-indent: .2em; color: #fff; background: rgba(0,0,0,.7); border: 1px solid var(--edge); padding: 2px 14px; transform: skewX(-12deg); animation: co-fade .2s .2s both; }
-.board-wrap:has(.callout.riichi) .board { animation: co-shake .42s .36s linear; }
-@keyframes co-out { 0%, 84% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes co-fade { from { opacity: 0; } }
-@keyframes co-band { from { transform: rotate(-7deg) translateX(-110%); } to { transform: rotate(-7deg); } }
-@keyframes co-slam { from { opacity: 0; transform: scale(3.2); } 70% { opacity: 1; transform: scale(.93); } to { opacity: 1; transform: scale(1); } }
-@keyframes co-rays { from { opacity: 0; transform: scale(.7) rotate(-10deg); } 22% { opacity: 1; } to { opacity: .7; transform: scale(1.25) rotate(6deg); } }
-@keyframes co-stick { from { opacity: 0; transform: translateX(260%) rotate(18deg); } to { opacity: 1; transform: rotate(-7deg); } }
-@keyframes co-flash { from { opacity: 0; } 12% { opacity: .75; } to { opacity: 0; } }
-@keyframes co-shake { 0%, 100% { transform: none; } 15% { transform: translate(-6px, 4px); } 35% { transform: translate(5px, -4px); } 55% { transform: translate(-4px, -2px); } 75% { transform: translate(3px, 2px); } }
-@media (prefers-reduced-motion: reduce) {
-  .callout, .callout *, .board-wrap .board { animation: none !important; }
-  .co-band, .co-stick { transform: rotate(-7deg); }
-  .co-flash { display: none !important; }
-}
+/* Riichi and calls announced over the table, spelled out in tiles. */
+.callout { --w: 50px; --ink: #1d4636; position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; pointer-events: none; z-index: 10; animation: co-out .9s linear both; }
+.callout.riichi { --w: 64px; --ink: #b3261e; animation-duration: 1.5s; }
+.co-text { display: flex; gap: 3px; }
+.co-text b { display: flex; align-items: center; justify-content: center; width: var(--w); height: calc(var(--w) * 1.36); font-size: calc(var(--w) * .74); font-weight: 800; line-height: 1; color: var(--ink); background: linear-gradient(#fdfcf6, #ecead8); border-radius: 7px; box-shadow: 0 4px 0 #c8781a, 0 9px 16px rgba(0,0,0,.45); animation: co-drop .18s ease-out both; }
+.co-who { font-size: 13px; font-weight: 700; color: #eef2ee; background: rgba(18,41,31,.88); border-radius: 999px; padding: 2px 12px; }
+.co-stick { display: block; margin-top: 6px; width: calc(var(--w) * 2.4); height: 9px; border-radius: 5px; background: radial-gradient(circle at 50% 50%, #d33 0 3px, transparent 3.5px), linear-gradient(#fff, #e6dfc8); box-shadow: 0 2px 5px rgba(0,0,0,.45); animation: co-drop .18s .24s ease-out both; }
+@keyframes co-out { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes co-drop { from { opacity: 0; transform: translateY(-16px); } }
+@media (prefers-reduced-motion: reduce) { .callout, .callout * { animation: none; } }

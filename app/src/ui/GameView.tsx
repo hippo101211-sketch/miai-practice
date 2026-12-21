@@ -35,8 +35,8 @@ function autoMove(l: Action[], st: Settings): number {
 const NAMES = ['あなた', 'Miai（下家）', 'Miai（対面）', 'Miai（上家）'];
 
 function useWidth() {
-  const [w, setW] = React.useState(() => Math.min(window.innerWidth, 560));
-  React.useEffect(() => { const f = () => setW(Math.min(window.innerWidth, 560)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  const [w, setW] = React.useState(() => Math.min(document.documentElement.clientWidth, 560));
+  React.useEffect(() => { const f = () => setW(Math.min(document.documentElement.clientWidth, 560)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   return w;
 }
 
