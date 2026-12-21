@@ -146,10 +146,10 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
       <div className="toggles">
-        <button className={`tg${settings.noCall ? '' : ' on'}`} onClick={() => onSettings({ noCall: !settings.noCall })}>鳴き{settings.noCall ? 'なし' : 'あり'}</button>
-        <button className={`tg${settings.autoHora ? ' on' : ''}`} onClick={() => onSettings({ autoHora: !settings.autoHora })}>自動和了{settings.autoHora ? 'ON' : 'OFF'}</button>
-        <button className={`tg${settings.autoGiri ? ' on' : ''}`} onClick={() => onSettings({ autoGiri: !settings.autoGiri })}>ツモ切り{settings.autoGiri ? 'ON' : 'OFF'}</button>
-        {settings.hint && <button className={`tg${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント{hintOpen ? 'ON' : 'OFF'}</button>}
+        <button className={`tg${settings.noCall ? '' : ' on'}`} onClick={() => onSettings({ noCall: !settings.noCall })}>鳴き</button>
+        <button className={`tg${settings.autoHora ? ' on' : ''}`} onClick={() => onSettings({ autoHora: !settings.autoHora })}>自動和了</button>
+        <button className={`tg${settings.autoGiri ? ' on' : ''}`} onClick={() => onSettings({ autoGiri: !settings.autoGiri })}>ツモ切り</button>
+        {settings.hint && <button className={`tg${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント</button>}
         <button className={`tg${settings.counter ? ' on' : ''}`} onClick={() => onSettings({ counter: !settings.counter })}>残り牌</button>
         <button className={`tg${settings.openHands ? ' on' : ''}`} onClick={() => onSettings({ openHands: !settings.openHands })}>手牌公開</button>
         <button className={`tg${settings.sound ? ' on' : ''}`} onClick={() => onSettings({ sound: !settings.sound })}>音</button>
