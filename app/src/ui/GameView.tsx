@@ -6,6 +6,7 @@ import { applyEvents, emptyTable, type TableState } from '../game/table.ts';
 import { kindOf, sortTiles, tileJa } from '../game/tiles.ts';
 import { Board } from './Board.tsx';
 import { Tile } from './Tile.tsx';
+import { MeldView } from './Meld.tsx';
 import { HintPanel } from './HintPanel.tsx';
 import { GameEnd, RevealView } from './Dialogs.tsx';
 
@@ -98,9 +99,10 @@ export function GameView({ ai, settings, onHome }: { ai: AiClient; settings: Set
         {settings.hint && <button className={`hint-toggle${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント{hintOpen ? 'ON' : 'OFF'}</button>}
       </div>
       <Board s={table} size={width} names={NAMES} />
+      <div className="legend"><span className="sw giri" />ツモ切り　<span className="sw" />手出し　<span className="sw called" />鳴かれた牌</div>
       <div className="me-row">
         <span className="me-melds">
-          {table.melds[seat].map((m, i) => <span key={i} className="meld">{m.tiles.map((t, j) => <Tile key={j} pai={t} w={Math.floor(tw * 0.8)} back={m.type === 'ankan' && (j === 0 || j === 3)} />)}</span>)}
+          {table.melds[seat].map((m, i) => <MeldView key={i} m={m} owner={seat} w={Math.floor(tw * 0.8)} />)}
         </span>
       </div>
       <div className="hand">

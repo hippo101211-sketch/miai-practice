@@ -2,6 +2,7 @@ import React from 'react';
 import type { TableState } from '../game/table.ts';
 import { WIND } from '../game/tiles.ts';
 import { Tile } from './Tile.tsx';
+import { MeldView } from './Meld.tsx';
 
 const NAMES = ['あなた', '下家', '対面', '上家'];
 
@@ -21,7 +22,7 @@ export function Board({ s, size, names }: { s: TableState; size: number; names: 
               {rows.map((row, i) => (
                 <div key={i} className="river-row">
                   {row.map((t, j) => (
-                    <Tile key={j} pai={t.pai} w={tw} side={t.riichi} dim={t.called} mark={s.lastDiscard?.actor === seat && i * 6 + j === river.length - 1 && !t.called} />
+                    <Tile key={j} pai={t.pai} w={tw} side={t.riichi} giri={t.tsumogiri} called={t.called} mark={s.lastDiscard?.actor === seat && i * 6 + j === river.length - 1 && !t.called} />
                   ))}
                 </div>
               ))}
@@ -29,7 +30,7 @@ export function Board({ s, size, names }: { s: TableState; size: number; names: 
             {rel !== 0 && (
               <div className="melds-op" style={{ right: 4, bottom: 4 }}>
                 {melds.map((m, i) => (
-                  <span key={i} className="meld">{m.tiles.map((t, j) => <Tile key={j} pai={t} w={Math.floor(tw * 0.85)} back={m.type === 'ankan' && (j === 0 || j === 3)} />)}</span>
+                  <MeldView key={i} m={m} owner={seat} w={Math.floor(tw * 0.85)} />
                 ))}
               </div>
             )}

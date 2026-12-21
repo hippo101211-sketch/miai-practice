@@ -24,6 +24,12 @@ a { color: #9fd8ff; }
 .tile img { width: 86%; height: 86%; pointer-events: none; }
 .tile.back { background: linear-gradient(#f0a541, #c8781a); }
 .tile.dim { filter: brightness(.6); }
+.tile.giri { background: linear-gradient(#b9bdc4, #9ea3ab); box-shadow: 0 1px 0 #7c8087, 0 2px 2px rgba(0,0,0,.35); }
+.tile.called { opacity: .35; }
+.legend { display: flex; justify-content: center; align-items: center; gap: 4px; font-size: 11px; color: #a9bdb2; padding: 3px 0 0; }
+.legend .sw { display: inline-block; width: 10px; height: 13px; border-radius: 2px; background: linear-gradient(#fdfcf6, #ecead8); margin-left: 6px; }
+.legend .sw.giri { background: linear-gradient(#b9bdc4, #9ea3ab); }
+.legend .sw.called { opacity: .35; }
 .tile.mark::after { content: ''; position: absolute; inset: -2px; border: 2px solid #ffd54a; border-radius: 4px; }
 .tile.tap { cursor: pointer; }
 .tile.lift { transform: translateY(-8px); box-shadow: 0 0 0 2px #ffd54a, 0 4px 6px rgba(0,0,0,.4); }
