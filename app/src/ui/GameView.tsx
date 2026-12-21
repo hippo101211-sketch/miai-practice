@@ -10,6 +10,7 @@ import { MeldView } from './Meld.tsx';
 import { HintPanel } from './HintPanel.tsx';
 import { GameEnd, RevealView } from './Dialogs.tsx';
 import { TileCounter } from './TileCounter.tsx';
+import { Callout, callsIn, type Call } from './Callout.tsx';
 import { unseen } from '../game/count.ts';
 import { recordGame, recordHand } from '../game/stats.ts';
 import { playSound } from '../game/sound.ts';
@@ -67,6 +68,7 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
   const [error, setError] = React.useState<string | null>(null);
   const [hintOpen, setHintOpen] = React.useState(settings.autoHint);
   const [hint, setHint] = React.useState<StepAnalysisResult | null | 'loading'>(null);
+  const [calls, setCalls] = React.useState<Call[]>([]);
   const choose = React.useRef<((i: number) => void) | null>(null);
   const next = React.useRef<(() => void) | null>(null);
   const driver = React.useRef<Driver | null>(null);
@@ -80,6 +82,8 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
           if (ev.some(e => ['chi', 'pon', 'daiminkan', 'ankan', 'kakan', 'reach'].includes(e.type))) playSound('call');
           else if (ev.some(e => e.type === 'dahai')) playSound('tile');
         }
+        const said = callsIn(ev, seat);
+        if (said.length) setCalls(c => [...c, ...said]);
         setTable(t => applyEvents(t, ev));
       },
       onDecision: l => {
@@ -96,7 +100,7 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
       onGameEnd: s => { if (!d.stopped) recordGame(s, seat); setEnd(s); },
     });
     driver.current = d;
-    setTable(emptyTable(seat)); setEnd(null); setReveal(null); setLegal(null);
+    setTable(emptyTable(seat)); setEnd(null); setReveal(null); setLegal(null); setCalls([]);
     d.run({ seed: Math.floor(Math.random() * 2 ** 31), half: settings.half, human: seat, bot: settings.bot, pace: settings.pace, hint: settings.hint })
       .catch(e => setError(String(e?.message ?? e)));
     return () => { d.stopped = true; choose.current?.(0); next.current?.(); };
@@ -154,7 +158,10 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
         <button className={`tg${settings.openHands ? ' on' : ''}`} onClick={() => onSettings({ openHands: !settings.openHands })}>手牌公開</button>
         <button className={`tg${settings.sound ? ' on' : ''}`} onClick={() => onSettings({ sound: !settings.sound })}>音</button>
       </div>
-      <Board s={table} size={width} open={open} />
+      <div className="board-wrap">
+        <Board s={table} size={width} open={open} />
+        <Callout calls={calls} onDone={() => setCalls(c => c.slice(1))} />
+      </div>
       <div className="legend"><span className="sw giri" />ツモ切り　<span className="sw" />手出し　<span className="sw called" />鳴かれた牌</div>
       <div className="me-row">
         <span className="me-melds">
