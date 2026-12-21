@@ -1,16 +1,19 @@
 import React from 'react';
 import type { StepAnalysisResult } from '../ai/protocol.ts';
-import { explain, shantenText, type MjaiEvent } from '../hint/explain.ts';
+import { explain, nameOfIndex, shantenText, type MjaiEvent } from '../hint/explain.ts';
+import { Tile } from './Tile.tsx';
 
 const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
 const risk = (x: number | null) => (x === null ? '—' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
 
-export function HintPanel({ result, events, seat, hand, onClose }: { result: StepAnalysisResult | null | 'loading'; events: MjaiEvent[]; seat: number; hand: string[]; onClose: () => void }) {
+export function HintPanel({ result, events, seat, hand, left, onClose }: { left: Record<string, number>; result: StepAnalysisResult | null | 'loading'; events: MjaiEvent[]; seat: number; hand: string[]; onClose: () => void }) {
   if (result === 'loading') return <div className="hint"><div className="hint-head"><b>Miai の考え</b><button onClick={onClose}>×</button></div><p className="muted">Miai が考えています…</p></div>;
   if (!result || !result.top_k.length) return null;
   const ex = explain(result, events, seat, hand);
   if (!ex) return null;
   const lines = [ex.pick, ...ex.others];
+  const lv = ex.pick.leave;
+  const accept = lv ? (lv.shanten === 0 ? lv.waitKinds : lv.ukeireKinds).map(nameOfIndex) : [];
   return (
     <div className="hint">
       <div className="hint-head"><b>Miai のおすすめ：{ex.pick.label}</b><button onClick={onClose}>×</button></div>
@@ -30,6 +33,9 @@ export function HintPanel({ result, events, seat, hand, onClose }: { result: Ste
         </tbody>
       </table>
       <div className="hint-now">{ex.now} ／ {ex.context}</div>
+      {lv && accept.length > 0 && (
+        <div className="accept"><b>{lv.shanten === 0 ? '待ち' : '有効牌'} {lv.ukeire}枚</b>{accept.map(k => <span key={k} className="cnt"><Tile pai={k} w={18} />{left[k]}</span>)}</div>
+      )}
       <h4>なぜこの手？</h4>
       <ul className="hint-reasons">
         {ex.reasons.map((r, i) => <li key={i}><span className={`topic t-${r.topic}`}>{r.topic}</span>{r.text}</li>)}

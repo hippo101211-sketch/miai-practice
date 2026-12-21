@@ -3,6 +3,7 @@ import initEngine, { Game } from '../engine/mahjong_engine.js';
 import engineUrl from '../engine/mahjong_engine_bg.wasm?url';
 import { AiClient } from '../ai/client.ts';
 import type { MjaiEvent, StepAnalysisResult } from '../ai/protocol.ts';
+import { applyEvents, emptyTable } from './table.ts';
 
 export type Action = MjaiEvent;
 
@@ -114,6 +115,15 @@ export class Driver {
       if (rv) { await this.hooks.onReveal(JSON.parse(rv) as Reveal); pull(); }
     }
     if (g.done()) { pull(); this.hooks.onGameEnd([...g.scores()], JSON.parse(g.log())); }
+  }
+
+  /** Every seat's concealed tiles right now (the drawn tile last), for the open-hands review mode. */
+  hands(): string[][] {
+    if (!this.game) return [];
+    const log = JSON.parse(this.game.log()) as MjaiEvent[];
+    const from = log.map(e => e.type).lastIndexOf('start_kyoku');
+    if (from < 0) return [];
+    return [0, 1, 2, 3].map(s => { const t = applyEvents(emptyTable(s), log.slice(from)); return t.drawn ? [...t.hand, t.drawn] : t.hand; });
   }
 
   /** Miai's view of the human's current decision (feeds what the hint session has not seen yet). */

@@ -44,7 +44,6 @@ a { color: #9fd8ff; }
 .seat-info .wind { color: #cfe; font-weight: 700; }
 .seat-info .wind.oya { color: #ffb4a8; }
 .seat-info.turn .score { color: #ffd54a; }
-.op-name { position: absolute; font-size: 11px; color: #cfe; opacity: .8; }
 .center { position: absolute; background: rgba(0,0,0,.35); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px; padding: 22px; }
 .center .round { font-size: 16px; font-weight: 700; }
 .center .dora { display: flex; gap: 1px; margin-top: 3px; }
@@ -93,7 +92,7 @@ a { color: #9fd8ff; }
 .card button { border-color: #888; color: #222; background: #e9e4d2; }
 .card button.primary { background: #e0a526; border-color: #e0a526; }
 
-.toggles { display: flex; gap: 6px; justify-content: flex-end; padding: 0 8px 4px; }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; padding: 0 8px 4px; }
 .toggles .tg { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #1b3a2e; color: #cfe; }
 .toggles .tg.on { background: #3f8a66; border-color: #6cc79a; color: #fff; font-weight: 700; }
 .reach-tag { display: inline-flex; align-items: center; gap: 3px; background: #b3261e; color: #fff; font-weight: 700; font-size: 11px; border-radius: 4px; padding: 0 5px 0 3px; line-height: 16px; }
@@ -102,3 +101,18 @@ a { color: #9fd8ff; }
 .tile.reach { box-shadow: 0 0 0 2px #e5533d, 0 2px 2px rgba(0,0,0,.35); }
 .hint-table small { font-size: 10px; color: #8a6d1e; }
 .t-狙い { background: #f4e1b5; color: #6b4a00; }
+.edge { position: absolute; left: 4px; right: 4px; bottom: 3px; display: flex; align-items: flex-end; gap: 6px; }
+.op-name { font-size: 11px; color: #cfe; flex: none; }
+.op-hand { display: flex; align-items: flex-end; margin: 0 auto; }
+.op-hand > span { display: inline-flex; }
+.op-hand .tile.back { box-shadow: inset 0 0 0 1px #a4600f, 0 1px 1px rgba(0,0,0,.35); }
+.op-drawn { margin-left: 4px; }
+.op-melds { display: flex; align-items: flex-end; flex: none; }
+.start-row { display: flex; align-items: center; gap: 12px; }
+.counter { margin: 6px 8px; padding: 8px 10px; background: #1b3a2e; border-radius: 10px; }
+.counter-h { font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+.counter-row { display: grid; grid-template-columns: repeat(9, 1fr); margin-top: 4px; }
+.cnt { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cnt.c0 { opacity: .35; }
+.cnt.c1 { color: #ffb4a8; }
+.accept { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; margin: 6px 0; }

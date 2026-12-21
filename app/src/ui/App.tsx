@@ -1,15 +1,17 @@
 import React from 'react';
 import { AiClient } from '../ai/client.ts';
 import { GameView, type Settings } from './GameView.tsx';
+import { StatsCard } from './StatsCard.tsx';
 
 const KEY = 'mj-settings-v1';
-const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
+const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
 
 let shared: AiClient | null = null;
 
 export function App() {
   const [settings, setSettings] = React.useState<Settings>(load);
   const [screen, setScreen] = React.useState<'home' | 'loading' | 'game'>('home');
+  const [stats, setStats] = React.useState(false);
   const [progress, setProgress] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const set = (p: Partial<Settings>) => setSettings(s => { const n = { ...s, ...p }; localStorage.setItem(KEY, JSON.stringify(n)); return n; });
@@ -57,7 +59,8 @@ export function App() {
           </select>
         </label>
       </div>
-      <button className="primary big" onClick={start}>対局を始める</button>
+      <div className="start-row"><button className="primary big" onClick={start}>対局を始める</button><button onClick={() => setStats(true)}>成績を見る</button></div>
+      {stats && <StatsCard onClose={() => setStats(false)} />}
       {screen === 'loading' && <p className="muted">{progress || '準備中…'}<br />初回だけ約52MBをダウンロードします（Wi-Fi 推奨）。2回目からは端末に保存されたものを使います。</p>}
       {error && <p className="error">読み込めませんでした：{error}</p>}
       <p className="muted small">ルール：天鳳ルール（赤ドラ3枚・喰いタンあり）。Miai の作者の希望により、オンライン対局中のリアルタイム補助には使わないでください。</p>
