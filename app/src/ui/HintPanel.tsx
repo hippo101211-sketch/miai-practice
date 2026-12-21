@@ -16,13 +16,13 @@ export function HintPanel({ result, events, seat, hand, onClose }: { result: Ste
       <div className="hint-head"><b>Miai のおすすめ：{ex.pick.label}</b><button onClick={onClose}>×</button></div>
       <div className="hint-stance"><span className="badge">{ex.stance}</span> {ex.closeness}</div>
       <table className="hint-table">
-        <thead><tr><th>候補</th><th>選択率</th><th>和了率</th><th>放銃率</th><th>手</th></tr></thead>
+        <thead><tr><th>候補</th><th>選択率</th><th>和了率<small>（満貫+）</small></th><th>放銃率</th><th>手</th></tr></thead>
         <tbody>
           {lines.map((l, i) => (
             <tr key={i} className={i === 0 ? 'best' : ''}>
               <td>{l.label}</td>
               <td><span className="pv">{pct(l.p)}</span><span className="bar" style={{ width: Math.max(2, l.p * 36) }} /></td>
-              <td>{pct(l.win)}</td>
+              <td>{pct(l.win)}{l.mangan !== null ? <small className="mg">（{pct(l.mangan)}）</small> : null}</td>
               <td>{risk(l.dealIn)}</td>
               <td>{shantenText(l.shanten)}{l.ukeire !== null && l.shanten !== null && l.shanten >= 0 ? ` ${l.ukeire}枚` : ''}</td>
             </tr>

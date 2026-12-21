@@ -44,8 +44,6 @@ a { color: #9fd8ff; }
 .seat-info .wind { color: #cfe; font-weight: 700; }
 .seat-info .wind.oya { color: #ffb4a8; }
 .seat-info.turn .score { color: #ffd54a; }
-.seat-info .stick { width: 26px; height: 5px; background: #fff; border-radius: 3px; position: relative; }
-.seat-info .stick::after { content: ''; position: absolute; left: 11px; top: 0; width: 4px; height: 5px; background: #d33; border-radius: 2px; }
 .op-name { position: absolute; font-size: 11px; color: #cfe; opacity: .8; }
 .center { position: absolute; background: rgba(0,0,0,.35); border-radius: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 11px; padding: 22px; }
 .center .round { font-size: 16px; font-weight: 700; }
@@ -98,3 +96,9 @@ a { color: #9fd8ff; }
 .toggles { display: flex; gap: 6px; justify-content: flex-end; padding: 0 8px 4px; }
 .toggles .tg { font-size: 12px; padding: 4px 8px; border-radius: 8px; background: #1b3a2e; color: #cfe; }
 .toggles .tg.on { background: #3f8a66; border-color: #6cc79a; color: #fff; font-weight: 700; }
+.reach-tag { display: inline-flex; align-items: center; gap: 3px; background: #b3261e; color: #fff; font-weight: 700; font-size: 11px; border-radius: 4px; padding: 0 5px 0 3px; line-height: 16px; }
+.reach-tag .stick { width: 22px; height: 5px; background: #fff; border-radius: 3px; position: relative; }
+.reach-tag .stick::after { content: ""; position: absolute; left: 9px; top: 0; width: 4px; height: 5px; background: #d33; border-radius: 2px; }
+.tile.reach { box-shadow: 0 0 0 2px #e5533d, 0 2px 2px rgba(0,0,0,.35); }
+.hint-table small { font-size: 10px; color: #8a6d1e; }
+.t-狙い { background: #f4e1b5; color: #6b4a00; }

@@ -22,7 +22,7 @@ export function Board({ s, size, names }: { s: TableState; size: number; names: 
               {rows.map((row, i) => (
                 <div key={i} className="river-row">
                   {row.map((t, j) => (
-                    <Tile key={j} pai={t.pai} w={tw} side={t.riichi} giri={t.tsumogiri} called={t.called} mark={s.lastDiscard?.actor === seat && i * 6 + j === river.length - 1 && !t.called} />
+                    <Tile key={j} pai={t.pai} w={tw} side={t.riichi} reach={t.riichi} giri={t.tsumogiri} called={t.called} mark={s.lastDiscard?.actor === seat && i * 6 + j === river.length - 1 && !t.called} />
                   ))}
                 </div>
               ))}
@@ -37,7 +37,7 @@ export function Board({ s, size, names }: { s: TableState; size: number; names: 
             <div className={`seat-info${s.turnActor === seat ? ' turn' : ''}`} style={{ top: size / 2 + center / 2 - 21, left: size / 2 - center / 2, width: center }}>
               <span className={`wind${seat === s.oya ? ' oya' : ''}`}>{WIND[(seat - s.oya + 4) % 4]}</span>
               <span className="score">{s.scores[seat].toLocaleString()}</span>
-              {s.riichi[seat] && <span className="stick" />}
+              {s.riichi[seat] && <span className="reach-tag"><span className="stick" />リーチ</span>}
             </div>
             {rel !== 0 && <div className="op-name" style={{ top: size - 20, left: 6 }}>{names[rel] ?? NAMES[rel]}</div>}
           </div>

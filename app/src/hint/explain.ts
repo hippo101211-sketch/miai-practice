@@ -9,6 +9,7 @@
 // Ported to the browser app: Miai's figures come from Mikiri's outcome heads (win tiers, per-tile deal-in) instead of a review.
 import type { StepAnalysisResult } from '../ai/protocol.ts';
 import { kindOf } from '../game/tiles.ts';
+import { plansOf, type MeldSet, type Plan } from './plan.ts';
 
 export interface MjaiEvent {
   type: string; actor?: number; target?: number; pai?: string; consumed?: string[];
@@ -201,6 +202,8 @@ export interface Table {
   melds: number;
   /** The viewer's called tiles, for dora and tanyao. */
   meldTiles: string[];
+  /** The viewer's melds as kinds, for reading which yaku the hand aims at. */
+  meldSets: MeldSet[];
   /** Every copy the viewer can see: its own hand and melds, all rivers and calls, the dora indicators. */
   visible: number[];
   /** Opponents in riichi, absolute seats, and for each the kinds that are safe against it (genbutsu). */
@@ -231,6 +234,7 @@ export function readTable(events: readonly MjaiEvent[], seat: number, hand: stri
   const players = kyoku.scores?.length ?? startGame?.names?.length ?? 4;
   const seen: string[] = [...hand];
   const meldTiles: string[] = [];
+  const meldSets: MeldSet[] = [];
   const indicators: string[] = [];
   const rivers: number[][] = Array.from({ length: players }, () => []);
   const riichiSeats: number[] = [];
@@ -257,9 +261,15 @@ export function readTable(events: readonly MjaiEvent[], seat: number, hand: stri
       // A called tile is already counted in its river.
       seen.push(...(e.consumed ?? []));
       if (e.actor !== undefined) callCount[e.actor]++;
-      if (e.actor === seat) { melds++; meldTiles.push(...(e.consumed ?? []), ...(e.pai ? [e.pai] : [])); }
+      if (e.actor === seat) {
+        melds++; meldTiles.push(...(e.consumed ?? []), ...(e.pai ? [e.pai] : []));
+        meldSets.push({ type: e.type, kinds: [...(e.consumed ?? []), ...(e.pai ? [e.pai] : [])].map(indexOf).filter(i => i >= 0) });
+      }
     }
-    if (e.type === 'kakan' && e.pai) { seen.push(e.pai); if (e.actor === seat) meldTiles.push(e.pai); }
+    if (e.type === 'kakan' && e.pai) {
+      seen.push(e.pai);
+      if (e.actor === seat) { meldTiles.push(e.pai); const m = meldSets.find(x => x.type === 'pon' && x.kinds.includes(indexOf(e.pai!))); if (m) { m.type = 'kakan'; m.kinds.push(indexOf(e.pai)); } }
+    }
   }
   const oya = kyoku.oya ?? 0;
   const riichi = riichiSeats.filter(s => s !== seat).map(s => ({
@@ -271,7 +281,7 @@ export function readTable(events: readonly MjaiEvent[], seat: number, hand: stri
   const place = scores === null ? null
     : 1 + scores.filter((v, s) => v > scores[seat] || (v === scores[seat] && order(s) < order(seat))).length;
   return {
-    hand, melds, meldTiles, visible: counts(seen), riichi, seat, players,
+    hand, melds, meldTiles, meldSets, visible: counts(seen), riichi, seat, players,
     callers: callCount.map((n, s) => (s !== seat && n >= 2 ? s : -1)).filter(s => s >= 0),
     dora: indicators.map(t => indexOf(t)).filter(i => i >= 0).map(doraOf),
     turn, roundWind: 27 + bakaze, seatWind: 27 + order(seat), dealer: seat === oya,
@@ -463,7 +473,7 @@ function distinct(options: readonly ReviewOption[]): ReviewOption[] {
 
 // ----- the explanation -----
 
-export type Topic = '方針' | '牌効率' | '形' | '打点' | '安全度' | '押し引き' | '点数状況' | '評価';
+export type Topic = '狙い' | '方針' | '牌効率' | '形' | '打点' | '安全度' | '押し引き' | '点数状況' | '評価';
 
 export interface Reason { topic: Topic; text: string }
 
@@ -666,6 +676,51 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
       }
     }
     if (!facing && d.dora) add('打点', `${kindText(d.kind)}はドラですが、手の形を優先して切っています。`);
+  }
+
+  // 狙い: the yaku the hand leans to, and where the chosen tile stands.
+  const yakuhaiKinds = [31, 32, 33, table.roundWind, table.seatWind];
+  const planNames = (ps: Plan[]) => ps.map(x => x.name).join('・');
+  if (pick.discard !== null && pl !== null && table.riichi.every(r => r.seat !== seat)) {
+    const k = pick.discard.kind;
+    const before = plansOf(c, table.meldSets, yakuhaiKinds, table.visible);
+    const c2 = [...c]; c2[k]--;
+    const after = plansOf(c2, table.meldSets, yakuhaiKinds, table.visible);
+    const K = kindText(k);
+    if (before.length === 0) {
+      if (table.melds > 0) add('狙い', '鳴いていますが、はっきりした役の形が見えません。役が無いと和了れないので、役を作れるかが鍵です。');
+      else if (pl.shanten >= 1) add('狙い', 'はっきりした役の狙いはまだありません。門前でリーチ・ツモと、ドラ・赤で打点を作る手です。');
+    } else {
+      const used = before.filter(x => x.uses(k));
+      const lost = used.filter(x => !after.some(y => y.name === x.name));
+      const head = `狙える役：${planNames(before)}。`;
+      if (used.length === 0) add('狙い', `${head}打${K}はどの狙いにも使わない牌なので、狙いを崩さずに切れます。`);
+      else if (lost.length > 0) {
+        const kept = before.filter(x => !lost.includes(x));
+        add('狙い', `${head}打${K}で${planNames(lost)}は見切り、${kept.length ? planNames(kept) : '手の広さ'}を優先しています。`);
+      } else add('狙い', `${head}打${K}は${planNames(used)}にも使える牌ですが、切っても狙いの形は残ります。`);
+      const gained = after.filter(y => !before.some(x => x.name === y.name));
+      if (gained.length) add('狙い', `切った後は${planNames(gained)}も見えてきます。`);
+    }
+  } else if ((type === 'chi' || type === 'pon') && pick.leave !== null) {
+    const consumed = options[0].event.consumed ?? [];
+    const cc = [...c];
+    for (const t of consumed) { const i = indexOf(t); if (i >= 0) cc[i]--; }
+    const called = options[0].event.pai ? indexOf(options[0].event.pai) : -1;
+    const meld: MeldSet = { type, kinds: [...consumed.map(indexOf), called].filter(i => i >= 0) };
+    const after = plansOf(cc, [...table.meldSets, meld], yakuhaiKinds, table.visible);
+    add('狙い', after.length ? `鳴いた後の役の狙い：${planNames(after)}。` : '鳴いた後の役がはっきりしません。役なしにならないか注意が必要です。');
+  }
+
+  // 打点: Miai's point distribution when the hand wins.
+  if (pick.win !== null && pick.winPoints !== null && pick.mangan !== null && pick.win >= 0.03) {
+    add('打点', `この選択から和了したときの平均は約${pts(pick.winPoints)}点、そのうち満貫以上になる確率は${pct(pick.mangan)}（この局に満貫以上で和了する確率 ${pct(pick.win * pick.mangan)}）。`);
+    const big = lines.filter(l => l !== pick && l.mangan !== null && l.win !== null && l.p >= 0.02).sort((a, b) => b.mangan! - a.mangan!)[0];
+    if (big && big.mangan! - pick.mangan >= 0.1) {
+      add('打点', `「${big.label}」なら満貫以上が${pct(big.mangan!)}と高くなりますが、和了率は${pct(big.win!)}（こちらは${pct(pick.win)}）。Miai は和了しやすさを取っています。`);
+    } else if (big && pick.mangan - big.mangan! >= 0.1) {
+      add('打点', `「${big.label}」より満貫以上の確率が高い（${pct(big.mangan!)} → ${pct(pick.mangan)}）一打です。`);
+    }
   }
 
   // Miai's figures against the runner-up.
