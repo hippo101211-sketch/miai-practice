@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>クレジットとライセンス — 麻雀練習（Miai）</title>
+<style>
+body { margin: 0; background: #12291f; color: #eef2ee; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; line-height: 1.7; }
+main { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
+a { color: #9fd8ff; }
+h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 24px; }
+.box { background: #1b3a2e; border-radius: 10px; padding: 10px 14px; }
+small { color: #a9bdb2; }
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">← 戻る</a></p>
+<h1>クレジットとライセンス</h1>
+<div class="box">
+<p><b>AI：<a href="https://riichi.miai.moe/">Miai Mahjong</a> by nanomena</b><br>
+Miai の作者の希望により、オンライン対局中のリアルタイム補助には使わないでください。</p>
+</div>
+
+<h2>Miai のモデル</h2>
+<p>riichi-4p-2612。Miai Model License 1.0（<a href="licenses/MODEL-LICENSE.txt">全文</a>）。© 2026 nanomena。改変はしていません（追加学習・量子化・蒸留なし）。</p>
+
+<h2>Mikiri（推論エンジン）</h2>
+<p><a href="https://github.com/nanomena/mikiri/tree/v2612">nanomena/mikiri v2612</a>。MIT License（<a href="licenses/Mikiri-MIT.txt">全文</a>）。ソースは変更せず WebAssembly にビルドしています。</p>
+
+<h2>RiichiEnv（ルールと点数計算）</h2>
+<p><a href="https://github.com/smly/RiichiEnv">smly/RiichiEnv v0.4.12</a>。Apache License 2.0（<a href="licenses/RiichiEnv-Apache-2.0.txt">全文</a>、<a href="licenses/RiichiEnv-THIRD_PARTY_NOTICES.md">第三者の表示</a>）。<br>
+<b>変更点：</b>和了の役と点数を画面に出すため、局が変わった後も直前の和了結果を残すフィールドを1つ追加しました。</p>
+
+<h2>ヒントの説明文</h2>
+<p>Miai Riichi Viewer 0.91 の explain.ts をもとにしています。Common Public Attribution License 1.0（<a href="licenses/Viewer-CPAL-1.0.txt">全文</a>）。Original Code: Miai Riichi Viewer、Initial Developer: nanomena。ブラウザ内の Mikiri の出力を読むように変更しました。ソースはこのアプリのリポジトリで公開しています。</p>
+
+<h2>牌の絵</h2>
+<p><a href="https://github.com/FluffyStuff/riichi-mahjong-tiles">FluffyStuff/riichi-mahjong-tiles</a>（CC0 1.0）。</p>
+
+<h2>その他</h2>
+<p>React（MIT、<a href="licenses/React-MIT.txt">全文</a>）。エンジンに組み込んだ Rust のライブラリは MIT または Apache-2.0 です。まとめは <a href="licenses/NOTICE.txt">NOTICE.txt</a>。</p>
+
+<p><small>このアプリは Miai の作者・RiichiEnv の作者とは関係のない個人の練習用アプリです。</small></p>
+</main>
+</body>
+</html>

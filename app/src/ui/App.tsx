@@ -1,0 +1,67 @@
+import React from 'react';
+import { AiClient } from '../ai/client.ts';
+import { GameView, type Settings } from './GameView.tsx';
+
+const KEY = 'mj-settings-v1';
+const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
+
+let shared: AiClient | null = null;
+
+export function App() {
+  const [settings, setSettings] = React.useState<Settings>(load);
+  const [screen, setScreen] = React.useState<'home' | 'loading' | 'game'>('home');
+  const [progress, setProgress] = React.useState('');
+  const [error, setError] = React.useState<string | null>(null);
+  const set = (p: Partial<Settings>) => setSettings(s => { const n = { ...s, ...p }; localStorage.setItem(KEY, JSON.stringify(n)); return n; });
+
+  const start = async () => {
+    setError(null);
+    if (shared) { setScreen('game'); return; }
+    setScreen('loading');
+    try {
+      const ai = new AiClient();
+      await ai.init(import.meta.env.BASE_URL, (g, t) => setProgress(`Miai のモデルを読み込み中… ${(g / 1e6).toFixed(0)} / ${t ? (t / 1e6).toFixed(0) : '約52'} MB`));
+      shared = ai;
+      setScreen('game');
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e));
+      setScreen('home');
+    }
+  };
+
+  if (screen === 'game' && shared) return <GameView ai={shared} settings={settings} onHome={() => setScreen('home')} />;
+  return (
+    <div className="screen home">
+      <h1>麻雀練習</h1>
+      <p className="credit">AI：<a href="https://riichi.miai.moe/" target="_blank" rel="noreferrer">Miai Mahjong by nanomena</a></p>
+      <p className="muted">Miai 3人と対局しながら、ヒントで「Miai ならどう打つか」と「なぜその手か」を確認できます。すべてこの端末の中で動きます。</p>
+      <div className="opts">
+        <label>対局の長さ
+          <select value={settings.half ? 'half' : 'east'} onChange={e => set({ half: e.target.value === 'half' })}>
+            <option value="half">東南戦（半荘）</option><option value="east">東風戦</option>
+          </select>
+        </label>
+        <label>Miai の打ち方
+          <select value={settings.bot} onChange={e => set({ bot: e.target.value })}>
+            <option value="A">A：トップ狙い</option><option value="B">B：バランス</option><option value="C">C：ラス回避</option>
+          </select>
+        </label>
+        <label>ヒント
+          <select value={settings.hint ? (settings.autoHint ? 'auto' : 'on') : 'off'} onChange={e => set({ hint: e.target.value !== 'off', autoHint: e.target.value === 'auto' })}>
+            <option value="on">使う（ボタンで表示）</option><option value="auto">毎回表示</option><option value="off">使わない（少し軽くなる）</option>
+          </select>
+        </label>
+        <label>AI の打牌の速さ
+          <select value={settings.pace} onChange={e => set({ pace: Number(e.target.value) })}>
+            <option value={0}>最速</option><option value={500}>ふつう</option><option value={1000}>ゆっくり</option>
+          </select>
+        </label>
+      </div>
+      <button className="primary big" onClick={start}>対局を始める</button>
+      {screen === 'loading' && <p className="muted">{progress || '準備中…'}<br />初回だけ約52MBをダウンロードします（Wi-Fi 推奨）。2回目からは端末に保存されたものを使います。</p>}
+      {error && <p className="error">読み込めませんでした：{error}</p>}
+      <p className="muted small">ルール：天鳳ルール（赤ドラ3枚・喰いタンあり）。Miai の作者の希望により、オンライン対局中のリアルタイム補助には使わないでください。</p>
+      <p className="muted small"><a href="./credits.html">クレジットとライセンス</a></p>
+    </div>
+  );
+}

@@ -1,0 +1,15 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const W = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1').replace(/\/$/, '');
+const rf = globalThis.fetch; globalThis.fetch = async (u, o) => String(u).startsWith('file:') ? new Response(readFileSync(fileURLToPath(String(u)))) : rf(u, o);
+const m = await (await import(pathToFileURL(`${W}/vendor/mikiri/bindings/web/dist/mikiri.mjs`).href)).default();
+const cstr = (s, f) => { const n = m.lengthBytesUTF8(s) + 1, p = m._malloc(n); m.stringToUTF8(s, p, n); try { return f(p); } finally { m._free(p); } };
+const bytes = readFileSync(process.argv[2]);
+let t = Date.now(); const bp = m._malloc(bytes.length); m.HEAPU8.set(bytes, bp); const model = m._mikiri_model_load_bytes(bp, bytes.length); m._free(bp); console.log('load', Date.now() - t, 'ms');
+const s = cstr('B', b => m._mikiri_session_create_v2(model, 0, 0, b, 6));
+const feed = evs => cstr(JSON.stringify(evs), p => JSON.parse(m.UTF8ToString(m._mikiri_session_feed_json(s, p, 0))));
+const hand = ['1m','2m','3m','4p','5p','6p','7s','8s','9s','E','E','S','W'];
+const ev = [{type:'start_game'},{type:'start_kyoku',bakaze:'E',kyoku:1,honba:0,kyotaku:0,oya:0,dora_marker:'1p',scores:[25000,25000,25000,25000],tehais:[hand,Array(13).fill('?'),Array(13).fill('?'),Array(13).fill('?')]}];
+t = Date.now(); let r = feed(ev); console.log('start', Date.now() - t, 'ms', r.frames_consumed);
+t = Date.now(); r = feed([{type:'tsumo',actor:0,pai:'N'}]); console.log('tsumo->decide', Date.now() - t, 'ms frames', r.frames_consumed, JSON.stringify(r.reply), r.top_k.slice(0,3).map(c => c.label + ':' + c.prob.toFixed(3)).join(' '));
+t = Date.now(); r = feed([{type:'dahai',actor:0,pai:'N',tsumogiri:true},{type:'tsumo',actor:1,pai:'?'},{type:'dahai',actor:1,pai:'9m',tsumogiri:true}]); console.log('others', Date.now() - t, 'ms frames', r.frames_consumed, JSON.stringify(r.reply));

@@ -1,0 +1,37 @@
+麻雀練習（Miai）— notices
+
+This app bundles the following. Each keeps its own license (files in this folder).
+
+1. Miai model weights "riichi-4p-2612" — Miai Model License 1.0 (MODEL-LICENSE.txt)
+   Miai Mahjong by nanomena — https://riichi.miai.moe/
+   Copyright (c) 2026 nanomena. The weights are redistributed unmodified
+   (not fine-tuned, quantized, merged or distilled).
+
+2. Mikiri v2612 — MIT (Mikiri-MIT.txt). Copyright (c) nanomena.
+   https://github.com/nanomena/mikiri/tree/v2612
+   Built to WebAssembly from the unmodified source with Emscripten
+   (em++ used for the final link). The web binding sources in src/mikiri/ are copied unmodified.
+
+3. RiichiEnv v0.4.12 (riichienv-core) — Apache License 2.0 (RiichiEnv-Apache-2.0.txt)
+   https://github.com/smly/RiichiEnv
+   MODIFIED: riichienv-core/src/state/mod.rs adds a field `prev_win_results`
+   that keeps the win results of the last hand after the next hand starts,
+   so the browser can show yaku and points. No other changes.
+   Its third-party notices are in RiichiEnv-THIRD_PARTY_NOTICES.md.
+
+4. Hint explanation (src/hint/explain.ts) — derived from Miai Riichi Viewer
+   0.91.build261217 frontend/src/hint/explain.ts — Common Public Attribution
+   License 1.0 (Viewer-CPAL-1.0.txt). The Original Code is Miai Riichi Viewer;
+   the Initial Developer is nanomena. Modified to read Mikiri's outcome heads in
+   the browser instead of a viewer review. Attribution: Miai Mahjong —
+   https://riichi.miai.moe/ (shown on the start screen and during play).
+   Source: this repository.
+
+5. Tile glyphs — FluffyStuff/riichi-mahjong-tiles, CC0 1.0 (Tile-glyphs.md).
+
+6. React / React DOM — MIT (React-MIT.txt). Rust crates compiled into the
+   engine (serde, serde_json, wasm-bindgen, rand, ndarray, sha2 and others)
+   are MIT or Apache-2.0 licensed.
+
+Request from the Miai author: do not use Miai for real-time assistance in
+online games against humans.

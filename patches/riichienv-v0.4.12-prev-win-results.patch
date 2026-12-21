@@ -1,0 +1,31 @@
+diff --git a/riichienv-core/src/state/mod.rs b/riichienv-core/src/state/mod.rs
+index f315bec..aa6112e 100644
+--- a/riichienv-core/src/state/mod.rs
++++ b/riichienv-core/src/state/mod.rs
+@@ -57,6 +57,8 @@ pub struct GameState {
+ 
+     pub win_results: HashMap<u8, WinResult>,
+     pub last_win_results: HashMap<u8, WinResult>,
++    /// Wins of the hand that just ended, kept across the next deal (browser patch).
++    pub prev_win_results: HashMap<u8, WinResult>,
+     pub round_end_scores: Option<Vec<i32>>,
+ 
+     pub mjai_log: Vec<String>,
+@@ -131,6 +133,7 @@ impl GameState {
+             drawn_tile: None,
+             win_results: HashMap::new(),
+             last_win_results: HashMap::new(),
++            prev_win_results: HashMap::new(),
+             round_end_scores: None,
+             mjai_log: Vec::new(),
+             player_event_counts: [0; NP],
+@@ -1642,6 +1645,9 @@ impl GameState {
+         self.pending_oya_won = false;
+         self.pending_is_draw = false;
+         self.last_discard = None;
++        if !self.win_results.is_empty() {
++            self.prev_win_results = self.win_results.clone();
++        }
+         self.win_results.clear();
+         self.last_win_results.clear();
+         self.round_end_scores = None;

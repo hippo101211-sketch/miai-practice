@@ -1,0 +1,121 @@
+import React from 'react';
+import { AiClient } from '../ai/client.ts';
+import type { StepAnalysisResult } from '../ai/protocol.ts';
+import { Driver, type Action, type Reveal } from '../game/driver.ts';
+import { applyEvents, emptyTable, type TableState } from '../game/table.ts';
+import { kindOf, sortTiles, tileJa } from '../game/tiles.ts';
+import { Board } from './Board.tsx';
+import { Tile } from './Tile.tsx';
+import { HintPanel } from './HintPanel.tsx';
+import { GameEnd, RevealView } from './Dialogs.tsx';
+
+export interface Settings { half: boolean; bot: string; hint: boolean; pace: number; autoHint: boolean }
+
+const NAMES = ['あなた', 'Miai（下家）', 'Miai（対面）', 'Miai（上家）'];
+
+function useWidth() {
+  const [w, setW] = React.useState(() => Math.min(window.innerWidth, 560));
+  React.useEffect(() => { const f = () => setW(Math.min(window.innerWidth, 560)); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  return w;
+}
+
+function label(a: Action): string {
+  switch (a.type) {
+    case 'reach': return 'リーチ';
+    case 'hora': return a.target === a.actor || a.target === undefined ? 'ツモ' : 'ロン';
+    case 'pon': return 'ポン';
+    case 'chi': return `チー ${((a.consumed as string[]) ?? []).map(tileJa).join('')}`;
+    case 'daiminkan': return 'カン';
+    case 'ankan': return `暗槓 ${tileJa((a.consumed as string[])[0])}`;
+    case 'kakan': return `加槓 ${tileJa(a.pai as string)}`;
+    case 'ryukyoku': return '九種九牌';
+    case 'none': return 'スキップ';
+    default: return a.type;
+  }
+}
+
+export function GameView({ ai, settings, onHome }: { ai: AiClient; settings: Settings; onHome: () => void }) {
+  const width = useWidth();
+  const [seat] = React.useState(() => Math.floor(Math.random() * 4));
+  const [round, setRound] = React.useState(0);
+  const [table, setTable] = React.useState<TableState>(() => emptyTable(seat));
+  const [legal, setLegal] = React.useState<Action[] | null>(null);
+  const [reveal, setReveal] = React.useState<Reveal | null>(null);
+  const [end, setEnd] = React.useState<number[] | null>(null);
+  const [error, setError] = React.useState<string | null>(null);
+  const [hintOpen, setHintOpen] = React.useState(settings.autoHint);
+  const [hint, setHint] = React.useState<StepAnalysisResult | null | 'loading'>(null);
+  const choose = React.useRef<((i: number) => void) | null>(null);
+  const next = React.useRef<(() => void) | null>(null);
+  const driver = React.useRef<Driver | null>(null);
+  const tableRef = React.useRef(table);
+  tableRef.current = table;
+
+  React.useEffect(() => {
+    const d = new Driver(ai, {
+      onEvents: ev => setTable(t => applyEvents(t, ev)),
+      onDecision: l => new Promise<number>(res => { choose.current = res; setLegal(l); }),
+      onReveal: r => new Promise<void>(res => { next.current = res; setReveal(r); }),
+      onGameEnd: s => setEnd(s),
+    });
+    driver.current = d;
+    setTable(emptyTable(seat)); setEnd(null); setReveal(null); setLegal(null);
+    d.run({ seed: Math.floor(Math.random() * 2 ** 31), half: settings.half, human: seat, bot: settings.bot, pace: settings.pace, hint: settings.hint })
+      .catch(e => setError(String(e?.message ?? e)));
+    return () => { d.stopped = true; choose.current?.(0); next.current?.(); };
+  }, [round]);
+
+  // Ask Miai for the hint at each decision while the panel is open.
+  React.useEffect(() => {
+    if (!legal || !hintOpen || !settings.hint || !driver.current) { setHint(null); return; }
+    let live = true;
+    setHint('loading');
+    driver.current.hint().then(r => { if (live) setHint(r); }).catch(() => { if (live) setHint(null); });
+    return () => { live = false; };
+  }, [legal, hintOpen]);
+
+  const act = (i: number) => { const f = choose.current; choose.current = null; setLegal(null); setHint(null); f?.(i); };
+  const hand = table.hand;
+  const drawn = table.drawn;
+  const discards = (legal ?? []).map((a, i) => ({ a, i })).filter(x => x.a.type === 'dahai');
+  const buttons = (legal ?? []).map((a, i) => ({ a, i })).filter(x => x.a.type !== 'dahai');
+  const tapTile = (pai: string, isDrawn: boolean) => {
+    const exact = discards.find(x => x.a.pai === pai && !!x.a.tsumogiri === isDrawn) ?? discards.find(x => x.a.pai === pai);
+    if (exact) act(exact.i);
+  };
+  const canDiscard = (pai: string) => discards.some(x => x.a.pai === pai);
+  const best = hint && hint !== 'loading' ? hint.top_k[0]?.mjai : null;
+  const bestPai = best && (best.type === 'dahai' || best.type === 'reach_dahai') ? (best.pai as string) : null;
+  const tw = Math.floor((width - 16) / 15.2);
+  const concealed = drawn ? sortTiles([...hand, drawn]) : hand;
+
+  if (error) return <div className="screen"><p className="error">エラー：{error}</p><button onClick={onHome}>トップへ</button></div>;
+  return (
+    <div className="game" style={{ width }}>
+      <div className="topbar">
+        <button className="link" onClick={() => { if (confirm('対局をやめてトップに戻りますか？')) onHome(); }}>← やめる</button>
+        <span className="muted small">Miai Mahjong by nanomena</span>
+        {settings.hint && <button className={`hint-toggle${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント{hintOpen ? 'ON' : 'OFF'}</button>}
+      </div>
+      <Board s={table} size={width} names={NAMES} />
+      <div className="me-row">
+        <span className="me-melds">
+          {table.melds[seat].map((m, i) => <span key={i} className="meld">{m.tiles.map((t, j) => <Tile key={j} pai={t} w={Math.floor(tw * 0.8)} back={m.type === 'ankan' && (j === 0 || j === 3)} />)}</span>)}
+        </span>
+      </div>
+      <div className="hand">
+        {hand.map((t, i) => <Tile key={`${i}${t}`} pai={t} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(t)} onClick={legal && canDiscard(t) ? () => tapTile(t, false) : undefined} lift={bestPai !== null && kindOf(bestPai) === kindOf(t) && bestPai === t} />)}
+        {drawn && <span className="gap" />}
+        {drawn && <Tile pai={drawn} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(drawn)} onClick={legal && canDiscard(drawn) ? () => tapTile(drawn, true) : undefined} lift={bestPai === drawn} />}
+      </div>
+      <div className="actions">
+        {buttons.map(({ a, i }) => <button key={i} className={a.type === 'none' ? 'skip' : 'act'} onClick={() => act(i)}>{label(a)}</button>)}
+        {legal && discards.length > 0 && buttons.length === 0 && <span className="muted small">切る牌をタップ</span>}
+        {!legal && !reveal && !end && <span className="muted small">Miai が考えています…</span>}
+      </div>
+      {hintOpen && legal && <HintPanel result={hint} events={table.events} seat={seat} hand={concealed} onClose={() => setHintOpen(false)} />}
+      {reveal && <RevealView r={reveal} seat={seat} names={NAMES} oya={table.oya} onNext={() => { const f = next.current; next.current = null; setReveal(null); f?.(); }} />}
+      {end && <GameEnd scores={end} seat={seat} names={NAMES} onAgain={() => setRound(r => r + 1)} onHome={onHome} />}
+    </div>
+  );
+}

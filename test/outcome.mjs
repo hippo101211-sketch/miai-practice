@@ -1,0 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const W = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1').replace(/\/$/, '');
+const rf = globalThis.fetch; globalThis.fetch = async (u, o) => String(u).startsWith('file:') ? new Response(readFileSync(fileURLToPath(String(u)))) : rf(u, o);
+const m = await (await import(pathToFileURL(`${W}/vendor/mikiri/bindings/web/dist/mikiri.mjs`).href)).default();
+const cstr = (s, f) => { const n = m.lengthBytesUTF8(s) + 1, p = m._malloc(n); m.stringToUTF8(s, p, n); try { return f(p); } finally { m._free(p); } };
+const bytes = readFileSync(process.argv[2]);
+let t = Date.now(); const bp = m._malloc(bytes.length); m.HEAPU8.set(bytes, bp); const model = m._mikiri_model_load_bytes(bp, bytes.length); m._free(bp); console.log('load', Date.now() - t, 'ms');
+const s = cstr('B', b => m._mikiri_session_create_v2(model, 0, 0, b, 6));
+const feed = evs => cstr(JSON.stringify(evs), p => JSON.parse(m.UTF8ToString(m._mikiri_session_feed_json(s, p, 1))));
+const hand = ['1m','2m','3m','4p','5p','6p','7s','8s','9s','E','E','S','W'];
+const ev = [{type:'start_game'},{type:'start_kyoku',bakaze:'E',kyoku:1,honba:0,kyotaku:0,oya:0,dora_marker:'1p',scores:[25000,25000,25000,25000],tehais:[hand,Array(13).fill('?'),Array(13).fill('?'),Array(13).fill('?')]}];
+t = Date.now(); let r = feed(ev); console.log('start', Date.now() - t, 'ms', r.frames_consumed);
+t = Date.now(); r = feed([{type:'tsumo',actor:0,pai:'N'}]); console.log('tsumo->decide', Date.now() - t, 'ms frames', r.frames_consumed, JSON.stringify(r.reply), r.top_k.slice(0,3).map(c => c.label + ':' + c.prob.toFixed(3)).join(' '));
+t = Date.now(); r = feed([{type:'dahai',actor:0,pai:'N',tsumogiri:true},{type:'tsumo',actor:1,pai:'?'},{type:'dahai',actor:1,pai:'9m',tsumogiri:true}]); console.log('others', Date.now() - t, 'ms frames', r.frames_consumed, JSON.stringify(r.reply));
+const show = r => console.log(JSON.stringify({ reply: r.reply, top: r.top_k.map(c => ({ l: c.label, p: +c.prob.toFixed(3), mjai: c.mjai, on: c.outcome?.length, o18: c.outcome?.slice(0, 18).map(x => +x.toFixed(3)) })), td: r.tile_danger && { n: r.tile_danger.physical_tiles, opp: r.tile_danger.opponents, cls: r.tile_danger.classes, len: r.tile_danger.probs.length }, vb: r.value_probs?.length, t: r.temperature }, null, 0));
+show(feed([{type:'tsumo',actor:0,pai:'E'}]));
+const r2 = feed([{type:'dahai',actor:0,pai:'S',tsumogiri:false},{type:'tsumo',actor:1,pai:'?'},{type:'reach',actor:1},{type:'dahai',actor:1,pai:'2p',tsumogiri:false},{type:'reach_accepted',actor:1},{type:'tsumo',actor:2,pai:'?'},{type:'dahai',actor:2,pai:'3p',tsumogiri:false},{type:'tsumo',actor:3,pai:'?'},{type:'dahai',actor:3,pai:'9p',tsumogiri:true},{type:'tsumo',actor:0,pai:'5p'}]);
+const td = r2.tile_danger; const O = td.opponents, C = td.classes;
+const names = ['1m','2m','3m','4m','5m','6m','7m','8m','9m','1p','2p','3p','4p','5p','6p','7p','8p','9p','1s','2s','3s','4s','5s','6s','7s','8s','9s','E','S','W','N','P','F','C','5mr','5pr','5sr'];
+for (const t of [0,3,10,12,13,27,28]) { const row = []; for (let o = 0; o < O; o++) { const a = td.probs.slice((t*O+o)*C, (t*O+o+1)*C); row.push(a.map(x=>x.toFixed(3)).join(',') + ' sum ' + a.reduce((x,y)=>x+y,0).toFixed(3)); } console.log(names[t], row.join(' | ')); }
