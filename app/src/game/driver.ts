@@ -33,7 +33,8 @@ function key(a: Action): string {
   switch (a.type) {
     case 'dahai': return `dahai:${a.pai}:${a.tsumogiri ? 1 : 0}`;
     case 'chi': case 'pon': case 'daiminkan': case 'ankan': case 'kakan':
-      return `${a.type}:${a.pai ?? ''}:${[...((a.consumed as string[]) ?? [])].sort().join(',')}`;
+      // The engine names an ankan's tile, Miai does not: its consumed tiles say it all.
+      return `${a.type}:${a.type === 'ankan' ? '' : a.pai ?? ''}:${[...((a.consumed as string[]) ?? [])].sort().join(',')}`;
     default: return a.type;
   }
 }

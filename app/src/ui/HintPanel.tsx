@@ -7,9 +7,10 @@ const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%
 const risk = (x: number | null) => (x === null ? '—' : x < 0.01 ? '<1%' : `${Math.round(x * 100)}%`);
 
 export function HintPanel({ result, events, seat, hand, left, onClose }: { left: Record<string, number>; result: StepAnalysisResult | null | 'loading'; events: MjaiEvent[]; seat: number; hand: string[]; onClose: () => void }) {
+  // Reading the hand takes real work: once per decision, not per render.
+  const ex = React.useMemo(() => (result && result !== 'loading' && result.top_k.length ? explain(result, events, seat, hand) : null), [result]);
   if (result === 'loading') return <div className="hint"><div className="hint-head"><b>Miai の考え</b><button onClick={onClose}>×</button></div><p className="muted">Miai が考えています…</p></div>;
   if (!result || !result.top_k.length) return null;
-  const ex = explain(result, events, seat, hand);
   if (!ex) return null;
   const lines = [ex.pick, ...ex.others];
   const lv = ex.pick.leave;
@@ -37,16 +38,11 @@ export function HintPanel({ result, events, seat, hand, left, onClose }: { left:
         <div className="accept"><b>{lv.shanten === 0 ? '待ち' : '有効牌'} {lv.ukeire}枚</b>{accept.map(k => <span key={k} className="cnt"><Tile pai={k} w={18} />{left[k]}</span>)}</div>
       )}
       <h4>なぜこの手？</h4>
+      <p className="hint-line">{ex.headline}</p>
       <ul className="hint-reasons">
         {ex.reasons.map((r, i) => <li key={i}><span className={`topic t-${r.topic}`}>{r.topic}</span>{r.text}</li>)}
       </ul>
-      {ex.theory.length > 0 && (
-        <details className="hint-theory">
-          <summary>麻雀理論ではこう考える（{ex.theory.length}）</summary>
-          <ul>{ex.theory.map((t, i) => <li key={i}>{t}</li>)}</ul>
-        </details>
-      )}
-      <p className="muted small">数値は Miai（Miai Mahjong by nanomena）の予測。理由の文章はこのアプリの規則で作っています。</p>
+      <p className="muted small">和了率・打点・放銃率は Miai（Miai Mahjong by nanomena）の予測値。Miai は理由を言葉では出さないので、文章はその数値と手牌の分析からこのアプリが組み立てています。</p>
     </div>
   );
 }

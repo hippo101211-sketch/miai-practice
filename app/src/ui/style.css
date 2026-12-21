@@ -69,10 +69,9 @@ a { color: #9fd8ff; }
 .hint-now { font-size: 12px; color: #555; margin: 6px 0; }
 .hint h4 { margin: 8px 0 4px; }
 .hint-reasons { margin: 0; padding-left: 0; list-style: none; }
-.hint-reasons li { margin: 4px 0; }
+.hint-reasons li { margin: 6px 0; line-height: 1.55; }
+.hint-line { margin: 2px 0 8px; font-weight: 700; line-height: 1.55; }
 .topic { display: inline-block; font-size: 11px; background: #dfe9e3; color: #1d4636; border-radius: 4px; padding: 0 5px; margin-right: 5px; }
-.hint-theory { margin-top: 6px; font-size: 13px; }
-.hint-theory ul { padding-left: 18px; }
 .hint .muted { color: #777; }
 
 .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 50; padding: 12px; }
