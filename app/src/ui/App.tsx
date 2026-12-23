@@ -6,7 +6,17 @@ import { Nanikiru } from './Nanikiru.tsx';
 import { Detail } from './Detail.tsx';
 
 const KEY = 'mj-settings-v1';
-const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, doubleTap: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
+const DEFAULTS: Settings = { half: true, bot: 'C', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, doubleTap: false };
+// The default style moved from B to C: settings saved before that hold the old default, so they are switched once.
+const STYLE_KEY = 'mj-style-default';
+const load = (): Settings => {
+  const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
+  if (localStorage.getItem(STYLE_KEY) !== 'C') {
+    if (saved.bot === 'B') { saved.bot = 'C'; localStorage.setItem(KEY, JSON.stringify(saved)); }
+    localStorage.setItem(STYLE_KEY, 'C');
+  }
+  return { ...DEFAULTS, ...saved };
+};
 
 let shared: AiClient | null = null;
 
