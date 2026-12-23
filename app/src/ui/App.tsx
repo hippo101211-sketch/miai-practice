@@ -2,6 +2,7 @@ import React from 'react';
 import { AiClient } from '../ai/client.ts';
 import { GameView, type Settings } from './GameView.tsx';
 import { StatsCard } from './StatsCard.tsx';
+import { Nanikiru } from './Nanikiru.tsx';
 
 const KEY = 'mj-settings-v1';
 const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
@@ -10,27 +11,28 @@ let shared: AiClient | null = null;
 
 export function App() {
   const [settings, setSettings] = React.useState<Settings>(load);
-  const [screen, setScreen] = React.useState<'home' | 'loading' | 'game'>('home');
+  const [screen, setScreen] = React.useState<'home' | 'loading' | 'game' | 'nanikiru'>('home');
   const [stats, setStats] = React.useState(false);
   const [progress, setProgress] = React.useState('');
   const [error, setError] = React.useState<string | null>(null);
   const set = (p: Partial<Settings>) => setSettings(s => { const n = { ...s, ...p }; localStorage.setItem(KEY, JSON.stringify(n)); return n; });
 
-  const start = async () => {
+  const start = async (to: 'game' | 'nanikiru' = 'game') => {
     setError(null);
-    if (shared) { setScreen('game'); return; }
+    if (shared) { setScreen(to); return; }
     setScreen('loading');
     try {
       const ai = new AiClient();
       await ai.init(import.meta.env.BASE_URL, (g, t) => setProgress(`Miai のモデルを読み込み中… ${(g / 1e6).toFixed(0)} / ${t ? (t / 1e6).toFixed(0) : '約52'} MB`));
       shared = ai;
-      setScreen('game');
+      setScreen(to);
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
       setScreen('home');
     }
   };
 
+  if (screen === 'nanikiru' && shared) return <Nanikiru ai={shared} bot={settings.bot} onHome={() => setScreen('home')} />;
   if (screen === 'game' && shared) return <GameView ai={shared} settings={settings} onSettings={set} onHome={() => setScreen('home')} />;
   return (
     <div className="screen home">
@@ -59,7 +61,7 @@ export function App() {
           </select>
         </label>
       </div>
-      <div className="start-row"><button className="primary big" onClick={start}>対局を始める</button><button onClick={() => setStats(true)}>成績を見る</button></div>
+      <div className="start-row"><button className="primary big" onClick={() => start('game')}>対局を始める</button><button onClick={() => start('nanikiru')}>何切る</button><button onClick={() => setStats(true)}>成績を見る</button></div>
       {stats && <StatsCard onClose={() => setStats(false)} />}
       {screen === 'loading' && <p className="muted">{progress || '準備中…'}<br />初回だけ約52MBをダウンロードします（Wi-Fi 推奨）。2回目からは端末に保存されたものを使います。</p>}
       {error && <p className="error">読み込めませんでした：{error}</p>}
