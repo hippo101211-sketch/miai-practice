@@ -118,6 +118,73 @@ export function improvements(part: readonly number[], melds: number, visible: re
   return out.sort((a, b) => b.total - a.total);
 }
 
+/** How strong a floating tile is, weakest 0: guest wind, 1 or 9, value honour, 2 or 8, 3 or 7, 4 to 6 (red fives favour the middle). */
+export function floatRank(kind: number, valueHonour: boolean): number {
+  if (kind >= 27) return valueHonour ? 2 : 0;
+  const n = kind % 9;
+  return n === 0 || n === 8 ? 1 : n === 1 || n === 7 ? 3 : n === 2 || n === 6 ? 4 : 5;
+}
+export const FLOAT_NAMES = ['客風牌', '一九牌', '役牌', '二八牌', '三七牌', '四〜六'];
+
+/** How strong a two-tile shape is: edge 0, outer closed wait 1 (13 79 24 68), inner closed wait 2 (35 46 57), two-sided 3.
+ *  The fraction ranks within a step by how well the shape takes a red five (24 over 13, 46 over 35, 34 over 45 over 23). */
+export function shapeRank(b: Block): number {
+  const lo = b.kinds[0] % 9;
+  if (b.type === '辺張') return 0;
+  if (b.type === '嵌張') return lo === 0 || lo === 6 ? 1 : lo === 1 || lo === 5 ? 1.2 : lo === 3 ? 2.2 : 2;
+  if (b.type === '両面') return lo === 1 || lo === 6 ? 3 : lo === 2 || lo === 5 ? 3.2 : 3.1;
+  return -1;
+}
+export const shapeName = (b: Block) => {
+  const r = shapeRank(b);
+  return r === 0 ? '辺張' : r < 2 ? '外側の嵌張' : r < 3 ? '内側の嵌張' : '両面';
+};
+
+export type Form = '完全形' | '余剰牌形' | 'ヘッドレス' | 'くっつき';
+
+/** A regular 1-shanten 13-tile part by the four shapes theory books sort it into, and the spare tile of the surplus form.
+ *  `accept`: the kinds that make it tenpai; a floating tile is spare when every one of them still does without it. */
+export function oneShantenForm(part: readonly number[], melds: number, accept: readonly number[]): { form: Form; spare: number } | null {
+  const c = [...part];
+  const blocks = blocksOf(c, melds);
+  const sets = blocks.filter(isSet).length + melds;
+  const pairs = blocks.filter(b => b.type === '対子').length;
+  if (sets >= 3) return { form: pairs === 0 ? 'ヘッドレス' : 'くっつき', spare: -1 };
+  if (sets !== 2 || pairs === 0 || accept.length === 0) return null;
+  for (const b of blocks) {
+    if (b.type !== '浮き牌') continue;
+    const f = b.kinds[0];
+    c[f]--;
+    const spare = accept.every(t => { c[t]++; const ok = shanten(c, melds) === 0; c[t]--; return ok; });
+    c[f]++;
+    if (spare) return { form: '余剰牌形', spare: f };
+  }
+  return { form: '完全形', spare: -1 };
+}
+
+/** What the river adds to a tile's reading against one riichi: dora, early discards it lies outside of, the declared tile's suji,
+ *  how many copies of an honour are out. Facts only; the danger itself is Miai's figure. */
+export function safetyNotes(kind: number, read: Safety, riichi: { early: readonly number[]; declared: number }, dora: readonly number[], visible: readonly number[], own: number): string[] {
+  const notes: string[] = [];
+  if (read === '現物') return notes;
+  if (dora.includes(kind)) notes.push('ドラ');
+  else if (kind < 27 && dora.some(d => d < 27 && Math.floor(d / 9) === Math.floor(kind / 9) && Math.abs(d - kind) <= 2)) notes.push('ドラそば');
+  if (kind >= 27) {
+    const out = visible[kind] - own;
+    notes.push(visible[kind] >= 4 ? '4枚見え' : visible[kind] >= 3 ? '3枚見えで単騎か国士にしか当たらない' : out >= 2 ? '2枚切れ' : out === 0 ? '生牌' : '1枚切れ');
+    return notes;
+  }
+  if (['無スジ', '片スジ', 'ワンチャンス'].includes(read)) {
+    const n = kind % 9;
+    const e = riichi.early.find(x => x < 27 && Math.floor(x / 9) === Math.floor(kind / 9) && x % 9 >= 1 && x % 9 <= 7 && x % 9 !== 4
+      && (x % 9 < 4 ? n < x % 9 && n >= x % 9 - 2 : n > x % 9 && n <= x % 9 + 2));
+    if (e !== undefined) notes.push(`序盤に切られた${e % 9 + 1}${'萬筒索'[Math.floor(e / 9)]}の外側`);
+  }
+  const d = riichi.declared;
+  if (read === 'スジ' && d >= 0 && d < 27 && Math.floor(d / 9) === Math.floor(kind / 9) && Math.abs(d - kind) === 3) notes.push('宣言牌のスジ');
+  return notes;
+}
+
 export type Safety = '現物' | 'スジ' | '片スジ' | '無スジ' | 'ノーチャンス' | 'ワンチャンス' | '字牌';
 
 /** How a kind reads against one riichi, given what it cannot win on (`safe`) and every copy in sight. */

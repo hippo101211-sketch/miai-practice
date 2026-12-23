@@ -10,7 +10,7 @@
 import type { StepAnalysisResult } from '../ai/protocol.ts';
 import { kindOf } from '../game/tiles.ts';
 import { plansOf, type MeldSet, type Plan } from './plan.ts';
-import { blocksOf, improvements, isSet, safetyAgainst, twoSided, waitShape, type Block, type Safety } from './read.ts';
+import { blocksOf, FLOAT_NAMES, floatRank, improvements, isSet, isShape, oneShantenForm, safetyAgainst, safetyNotes, shapeName, shapeRank, twoSided, waitShape, type Block, type Form, type Safety } from './read.ts';
 
 export interface MjaiEvent {
   type: string; actor?: number; target?: number; pai?: string; consumed?: string[];
@@ -235,7 +235,7 @@ export interface Table {
   /** Every copy the viewer can see: its own hand and melds, all rivers and calls, the dora indicators. */
   visible: number[];
   /** Opponents in riichi, absolute seats, and for each the kinds that are safe against it (genbutsu). */
-  riichi: { seat: number; safe: Set<number>; dealer: boolean }[];
+  riichi: { seat: number; safe: Set<number>; dealer: boolean; early: number[]; declared: number }[];
   /** Opponents with two or more calls. */
   callers: number[];
   seat: number;
@@ -276,6 +276,7 @@ export function readTable(events: readonly MjaiEvent[], seat: number, hand: stri
   const rivers: number[][] = Array.from({ length: players }, () => []);
   const riichiSeats: number[] = [];
   const after = new Map<number, Set<number>>();
+  const declared = new Map<number, { early: number[]; declared: number }>();
   const callCount = Array(players).fill(0) as number[];
   const scores = kyoku.scores ? [...kyoku.scores] : null;
   let melds = 0;
@@ -289,7 +290,11 @@ export function readTable(events: readonly MjaiEvent[], seat: number, hand: stri
       rivers[e.actor]?.push(i);
       for (const set of after.values()) set.add(i);
       if (e.actor === seat) turn++;
-      if (pendingRiichi === e.actor) { riichiSeats.push(e.actor); after.set(e.actor, new Set()); pendingRiichi = null; }
+      if (pendingRiichi === e.actor) {
+        riichiSeats.push(e.actor); after.set(e.actor, new Set()); pendingRiichi = null;
+        const river = rivers[e.actor] ?? [];
+        declared.set(e.actor, { early: river.slice(0, Math.min(6, river.length - 1)), declared: i });
+      }
     }
     if (e.type === 'dora' && e.dora_marker) { seen.push(e.dora_marker); indicators.push(e.dora_marker); }
     if (e.type === 'reach' && e.actor !== undefined) pendingRiichi = e.actor;
@@ -311,6 +316,7 @@ export function readTable(events: readonly MjaiEvent[], seat: number, hand: stri
   const oya = kyoku.oya ?? 0;
   const riichi = riichiSeats.filter(s => s !== seat).map(s => ({
     seat: s, dealer: s === oya, safe: new Set([...(rivers[s] ?? []), ...(after.get(s) ?? [])]),
+    early: declared.get(s)?.early ?? [], declared: declared.get(s)?.declared ?? -1,
   }));
   const bakaze = Math.max(0, HONOURS.indexOf(kyoku.bakaze ?? 'E'));
   const kyokuNo = kyoku.kyoku ?? 1;
@@ -576,8 +582,13 @@ function goodDraws(l: Leave, visible: readonly number[]): number[] {
   return l.ukeireKinds.filter(i => visible[i] < 4 && (goodShapeShare([...l.part], l.melds, [...visible], [{ i, left: 1 }]) ?? 0) > 0);
 }
 
-/** What the discard was in the hand, for a regular hand: five blocks make a hand (four sets and a pair). */
-function structure(hand: number[], kind: number, melds: number, table: Table): { text: string; role: Block } | null {
+/** How many two-sided shapes a pair can grow into: none for honours and terminals, one for 2 and 8, two for 3 to 7. */
+const pairChanges = (k: number) => (k >= 27 || k % 9 === 0 || k % 9 === 8 ? 0 : k % 9 === 1 || k % 9 === 7 ? 1 : 2);
+const edgeDist = (k: number) => Math.min(k % 9, 8 - (k % 9));
+
+/** What the discard was in the hand, for a regular hand: five blocks make a hand (four sets and a pair).
+ *  `vs`: the runner-up's tile, to say why this one is the weaker of the two when the plain order of parts shows it. */
+function structure(hand: number[], kind: number, melds: number, table: Table, vs = -1): { text: string; role: Block } | null {
   const blocks = blocksOf(hand, melds, kind);
   const holding = blocks.filter(b => b.kinds.includes(kind));
   const order = ['浮き牌', '辺張', '嵌張', '両面', '対子', '順子', '刻子'];
@@ -588,6 +599,8 @@ function structure(hand: number[], kind: number, melds: number, table: Table): {
   const list = real.map(blockText).join('・') + (melds ? `＋副露${melds}` : '');
   const K = kindText(kind);
   const floats = blocks.filter(b => b.type === '浮き牌').map(b => b.kinds[0]);
+  const value = (k: number) => [31, 32, 33, table.roundWind, table.seatWind].includes(k);
+  const alone = (k: number) => k >= 27 ? hand[k] === 1 : hand[k] === 1 && [-2, -1, 1, 2].every(d => { const p = (k % 9) + d; return p < 0 || p > 8 || hand[k + d] === 0; });
   if (role.type === '浮き牌') {
     const twin = real.find(b => b.kinds.includes(kind));
     if (n >= 5) return { role, text: `${list}で5ブロックは足りており、${K}は${twin ? `${blockText(twin)}に重なった余剰の1枚。` : 'どこにも属さない余剰牌。'}` };
@@ -596,16 +609,47 @@ function structure(hand: number[], kind: number, melds: number, table: Table): {
       : reach.length === 2 ? '両面になる受けはあるが、残す浮き牌より優先度が低い牌'
       : reach.length === 1 ? `両面になるのが${kinds(reach)}引きだけの牌` : 'くっついても辺張・嵌張止まりの端牌';
     const keep = floats.filter(k => k !== kind && twoSided(k).length === 2);
-    return { role, text: `まだ${n}ブロック（${list || 'なし'}）で${5 - n}つ不足。${K}は${worth}で、${keep.length ? `くっつきの種には${kinds([...new Set(keep)])}を残す。` : '残す価値が最も低い。'}` };
+    // Two lone tiles side by side: the plain order of floating tiles says which goes first.
+    const rk = floatRank(kind, value(kind));
+    const rv = vs >= 0 && vs !== kind && floats.includes(vs) && alone(vs) && alone(kind) ? floatRank(vs, value(vs)) : -1;
+    const versus = rv > rk ? `浮き牌は客風牌＜一九牌＜役牌＜二八牌＜三七牌＜四〜六の順に強く、${K}（${FLOAT_NAMES[rk]}）は${kindText(vs)}（${FLOAT_NAMES[rv]}）より下。` : '';
+    return { role, text: `まだ${n}ブロック（${list || 'なし'}）で${5 - n}つ不足。${K}は${worth}で、${keep.length ? `くっつきの種には${kinds([...new Set(keep)])}を残す。` : '残す価値が最も低い。'}${versus}` };
   }
   if (isSet(role)) return { role, text: `完成している面子（${blockText(role)}）から${K}を抜く。` };
+  const pairBlocks = real.filter(b => b.type === '対子');
   if (role.type === '対子') {
-    const pairs = real.filter(b => b.type === '対子').length;
-    return { role, text: n > 5 ? `${list}の${n}ブロックで1つ過剰。対子${pairs}組のうち${K}を1枚外して5ブロックに絞る。` : pairs >= 2 ? `対子が${pairs}組あるので、雀頭を1組に決めて${K}を1枚外す。` : `唯一の雀頭候補${blockText(role)}に手をかける。` };
+    const pairs = pairBlocks.length;
+    let why = '';
+    if (n > 5 && pairs >= 3) {
+      const pc = pairChanges(kind);
+      const weakest = pairBlocks.every(b => pairChanges(b.kinds[0]) >= pc) && pairBlocks.some(b => pairChanges(b.kinds[0]) > pc);
+      why = `3組目以降の対子は、落としても失う受けが1種2枚だけ。${weakest ? `中でも${K}の対子は両面への変化が${pc === 0 ? 'なく' : '1通りしかなく'}、最も弱い。` : ''}`;
+    }
+    return { role, text: (n > 5 ? `${list}の${n}ブロックで1つ過剰。対子${pairs}組のうち${K}を1枚外して5ブロックに絞る。` : pairs >= 2 ? `対子が${pairs}組あるので、雀頭を1組に決めて${K}を1枚外す。` : `唯一の雀頭候補${blockText(role)}に手をかける。`) + why };
   }
-  const shapeName = role.type === '両面' ? '両面' : role.type === '嵌張' ? '嵌張' : '辺張';
-  return { role, text: n > 5 ? `${list}の${n}ブロックで1つ過剰。${shapeName}${blockText(role)}を払って5ブロックに絞る。` : `${shapeName}${blockText(role)}を払う。` };
+  const rr = shapeRank(role);
+  const name = shapeName(role);
+  let why = '';
+  if (n > 5) {
+    const rest = real.filter(b => isShape(b) && b !== role);
+    if (rest.length && rest.every(b => shapeRank(b) >= rr)) {
+      const tie = rest.find(b => Math.floor(shapeRank(b)) === Math.floor(rr));
+      why = !tie ? `ターツの強さは辺張＜外側の嵌張＜内側の嵌張＜両面で、${name}${blockText(role)}が残る中で最も弱い。`
+        : shapeRank(tie) > rr ? `同じ${name}の${blockText(tie)}と比べると、赤5を使いにくい分${blockText(role)}が下。` : '';
+    }
+    if (rr < 3 && pairBlocks.length === 2) {
+      const changes = pairBlocks.reduce((a, b) => a + pairChanges(b.kinds[0]), 0);
+      why += `対子2組は受けが2種4枚で愚形ターツと同じうえ、${changes ? `両面への変化が${changes}通りある` : 'ポンも利く'}ので2組とも残す。`;
+    }
+  }
+  const other = role.kinds[0] === kind ? role.kinds[1] : role.kinds[0];
+  const outer = rr < 3 && edgeDist(kind) < edgeDist(other) ? `端寄りの${K}から外し、残る${kindText(other)}にくっつく余地を残す。` : '';
+  return { role, text: (n > 5 ? `${list}の${n}ブロックで1つ過剰。${name}${blockText(role)}を払って5ブロックに絞る。` : `${name}${blockText(role)}を払う。`) + why + outer };
 }
+
+/** How many kinds of improving draw make it worth waiting on a tenpai rather than declaring: about 9 early, 11 in mid-game,
+ *  none late (null), by the theory book's tables for a better-wait change. */
+const changesNeeded = (turn: number): number | null => (turn <= 4 ? 9 : turn <= 12 ? 11 : null);
 
 /** The viewer's place if its points were `mine` and everyone else's stayed put; ties go to the seat nearer the dealer. */
 function placeWith(table: Table, mine: number): number {
@@ -766,12 +810,17 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
 
   /** A tile's safety against the riichi, and who it is really dangerous to when that is someone else. */
   const dangerOf = (l: OptionLine): string => {
-    const read = [...new Set(l.discard!.safety)].join('と');
-    if (l.dealIn === null || (read === '現物' && l.dealIn < 0.01)) return read;
+    const read0 = [...new Set(l.discard!.safety)].join('と');
+    const k = l.discard!.kind;
+    // Against two riichi, only what holds against both.
+    const each = table.riichi.map((r, i) => safetyNotes(k, l.discard!.safety[i], r, table.dora, table.visible, c[k]));
+    const notes = (each[0] ?? []).filter(n => each.every(x => x.includes(n)));
+    const read = notes.length ? `${read0}（${notes.join('・')}）` : read0;
+    if (l.dealIn === null || (read0 === '現物' && l.dealIn < 0.01)) return read;
     const t = tiles.find(x => indexOf(x.pai) === l.discard!.kind);
     const by = t ? t.seats.map((v, i) => ({ who: (seat + i + 1) % table.players, v: v.reduce((a, b) => a + b, 0) })).sort((a, b) => b.v - a.v)[0].who : -1;
     return by >= 0 && l.dealIn >= 0.01 && !table.riichi.some(r => r.seat === by)
-      ? (['無スジ', '片スジ'].includes(read) ? `リーチに${read}で、${seatName(by, table)}にも危なく放銃率${riskText(l.dealIn)}` : `リーチには${read}だが、${seatName(by, table)}に危なく放銃率${riskText(l.dealIn)}`)
+      ? (['無スジ', '片スジ'].includes(read0) ? `リーチに${read}で、${seatName(by, table)}にも危なく放銃率${riskText(l.dealIn)}` : `リーチには${read}だが、${seatName(by, table)}に危なく放銃率${riskText(l.dealIn)}`)
       : `${read}で放銃率${riskText(l.dealIn)}`;
   };
   const discards = lines.filter(l => l.leave !== null && l.discard !== null);
@@ -807,7 +856,10 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
       if (pick.dealIn !== null) add('守備', `宣言牌の放銃率は${riskText(pick.dealIn)}${pick.dealInPoints ? `、当たれば平均約${pts(pick.dealInPoints)}点` : ''}。`);
     }
     const imp = improvements(pl.part, pl.melds, table.visible);
-    if (!good && imp.length) add('次の変化', `ダマなら${kinds(imp.slice(0, 4).map(x => x.kind))}引きで待ちが広がりますが、手変わりを待つより今曲げる方を取っています。`);
+    if (!good && imp.length) {
+      const need = changesNeeded(table.turn);
+      add('次の変化', `ダマなら${kinds(imp.slice(0, 4).map(x => x.kind))}${imp.length > 4 ? 'など' : ''}引きで待ちが広がりますが、そうした変化は${imp.length}種。${need === null ? '終盤は手変わりを待つ巡目が残っていないので、今曲げます。' : imp.length < need ? `テンパイ後に手変わりを待つなら${phase(table.turn)}で${need}種前後は欲しく、届かないので今曲げます。` : '手変わりを待つより今曲げる方を取っています。'}`);
+    }
   } else if (type === 'dahai' && pl !== null && pl.shanten === 0 && lines.some(l => l.type === 'reach')) {
     stance = 'ダマテン';
     const r = lines.find(l => l.type === 'reach')!;
@@ -822,8 +874,10 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
     else if (table.allLast && table.place === 1) add('点棒状況', '和了ればトップのまま。打点の上積みより、出和了のしやすさと降りの余地を取るダマ。');
     const later = pick.ends && pick.win ? pick.ends.riichiWin / pick.win : 0;
     const imp = improvements(pl.part, pl.melds, table.visible);
-    if (later >= 0.25) add('次の変化', `この選択からの和了の${pct(later)}は、後でリーチをかけてからのもの。${imp.length ? `${kinds(imp.slice(0, 4).map(x => x.kind))}引きの手変わり（待ち最大${imp[0].total}枚）を待ってから曲げる含みのダマ。` : '手変わりを待ってから曲げる含みのダマ。'}`);
-    else if (imp.length) add('次の変化', `${kinds(imp.slice(0, 4).map(x => x.kind))}を引けば待ちが最大${imp[0].total}枚に広がる手変わりあり。そこで曲げる選択肢を残せます。`);
+    const need = changesNeeded(table.turn);
+    const enough = need !== null && imp.length >= need ? `待ちが広がる変化は${imp.length}種あり、テンパイ後に手変わりを待つ目安（${phase(table.turn)}で${need}種前後）に届く。` : '';
+    if (later >= 0.25) add('次の変化', `この選択からの和了の${pct(later)}は、後でリーチをかけてからのもの。${imp.length ? `${kinds(imp.slice(0, 4).map(x => x.kind))}${imp.length > 4 ? 'など' : ''}引きの手変わり（待ち最大${imp[0].total}枚）を待ってから曲げる含みのダマ。` : '手変わりを待ってから曲げる含みのダマ。'}${enough}`);
+    else if (imp.length) add('次の変化', `${kinds(imp.slice(0, 4).map(x => x.kind))}${imp.length > 4 ? 'など' : ''}を引けば待ちが最大${imp[0].total}枚に広がる手変わりあり。そこで曲げる選択肢を残せます。${enough}`);
   } else if (type === 'none') {
     const ron = lines.find(l => l.type === 'hora');
     const call = lines.find(l => l.type === 'chi' || l.type === 'pon' || l.type === 'daiminkan');
@@ -831,8 +885,16 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
     headline = ron ? '和了を見逃す。着順か打点の条件を優先した判断です。' : call ? `${call.label}はせず門前を維持。` : '鳴かずに進める。';
     if (call?.leave && pl) {
       const same = call.leave.shanten >= pl.shanten;
-      add('鳴き', same ? `鳴いても${shantenText(pl.shanten)}のまま進まず、門前の権利だけを失います。`
-        : `鳴けば${shantenText(pl.shanten)}→${shantenText(call.leave.shanten)}（受け入れ${call.leave.ukeire}枚）と一歩進みますが、リーチ・一発・裏ドラと守備力を手放します。`);
+      const cheaper = call.winPoints !== null && pick.winPoints !== null && pick.winPoints > call.winPoints;
+      const callEvent = options[lines.indexOf(call)]?.event;
+      const ponValue = callEvent?.type === 'pon' && yakuhaiKinds.includes(indexOf(callEvent.pai ?? ''));
+      const early = !same && call.leave.shanten === 0 && pl.shanten === 1 && table.turn < 8 && cheaper
+        ? 'まだ8巡目より前なので門前の1向聴を保つ（8巡目あたりからは鳴いてテンパイを取る方に傾く）。' : '';
+      const pairs7 = table.melds === 0 && sevenPairsShanten(c) <= 1 && sevenPairsShanten(c) <= regularShanten([...c], 0);
+      const keepValue = !ponValue || !cheaper ? '' : pairs7 ? '七対子1向聴の手は、役牌でも鳴かずに七対子を見ることがある。'
+        : table.turn <= 6 && pl.shanten <= 1 ? '序盤から1向聴の手は門前でも早いテンパイが見込めるので、役牌でも鳴かずに打点を残す。' : '';
+      add('鳴き', (same ? `鳴いても${shantenText(pl.shanten)}のまま進まず、門前の権利だけを失います。`
+        : `鳴けば${shantenText(pl.shanten)}→${shantenText(call.leave.shanten)}（受け入れ${call.leave.ukeire}枚）と一歩進みますが、リーチ・一発・裏ドラと守備力を手放します。`) + (keepValue || early));
     }
     if (call?.winPoints && pick.winPoints && call.winPoints < oneHan && pick.winPoints > call.winPoints)
       add('鳴き', `鳴いた場合の平均は約${pts(call.winPoints)}点。安い仕掛けのために門前の権利を手放す価値は小さい。`);
@@ -847,7 +909,10 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
     const called = pickOption.event.pai ? indexOf(pickOption.event.pai) : -1;
     const after = plansOf(cc, [...table.meldSets, { type, kinds: [...consumed.map(indexOf), called].filter(i => i >= 0) }], yakuhaiKinds, table.visible);
     headline = `${pick.label}で${shantenText(pl.shanten)}（受け入れ${pl.ukeire}枚）${skip?.leave && skip.leave.shanten > pl.shanten ? 'へ一歩進める' : ''}。`;
-    add('狙い', after.length ? `鳴いた後の役は${planNames(after)}。` : '鳴いた後の役がまだ確定しない仕掛け。役牌の重なりや、手なりのタンヤオ・染め手への移行が前提です。');
+    const firstValue = type === 'pon' && table.melds === 0 && yakuhaiKinds.includes(called) ? '役牌の1鳴きで役が確定し、以後はどこからでも鳴いて手を進められる。' : '';
+    add('狙い', after.length ? `鳴いた後の役は${planNames(after)}。${firstValue}` : '鳴いた後の役がまだ確定しない仕掛け。役牌の重なりや、手なりのタンヤオ・染め手への移行が前提です。');
+    if (pl.shanten === 0 && skip?.leave?.shanten === 1 && table.turn >= 8 && pick.winPoints !== null && pick.winPoints >= oneHan)
+      add('鳴き', table.turn >= 14 ? '流局が近く、門前の1向聴より今テンパイを取る価値が大きい（テンパイ料も含めて）。' : '8巡目を過ぎると、門前の1向聴を保つより鳴いてテンパイを取る方が良くなりやすい。');
     if (skip?.leave && skip.leave.shanten <= pl.shanten) add('鳴き', '向聴数は進みませんが、急所や役を先に確保する鳴きです。');
     const worthIt = !skip || skip.win === null || skip.winPoints === null || (pick.win ?? 0) * pick.winPoints! >= skip.win * skip.winPoints * 0.96;
     if (pick.winPoints && pick.winPoints >= threeHan && worthIt)
@@ -863,6 +928,13 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
   } else if (type === 'ankan' || type === 'kakan' || type === 'daiminkan') {
     stance = 'カン';
     headline = `${pick.label}。嶺上牌での1ツモと新ドラで、手の価値を上げにいきます。`;
+    // The kan helps whoever is nearest a win: say so when that is plainly the viewer.
+    const kk = indexOf(type === 'ankan' ? pickOption.event.consumed?.[0] ?? '' : pickOption.event.pai ?? '');
+    const ck = [...c];
+    if (kk >= 0) ck[kk] -= type === 'ankan' ? 4 : type === 'kakan' ? 1 : 3;
+    const ready = kk >= 0 && ck[kk] >= 0 && shanten(ck, table.melds + (type === 'kakan' ? 0 : 1)) === 0;
+    if (facing && ready) add('押し引き', 'リーチを受けていても自分もテンパイ。カンの恩恵（新ドラ・嶺上の1ツモ）は和了に近い者ほど大きい。');
+    else if (!facing && table.callers.length === 0) add('押し引き', 'カンの恩恵は和了に一番近い者が受ける。他家にリーチも2副露以上の仕掛けもない今は、カンで他家を助けてしまうリスクが比較的小さい。');
     add('期待値', trade(second));
     add('守備', guard(second));
   } else if (pl !== null && pick.discard !== null) {
@@ -875,7 +947,7 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
     const rival = efficient !== null && efficient !== pick && !(nearWidest && runnerUp && runnerUp !== efficient) ? efficient : runnerUp;
     const sevenPairs = table.melds === 0 && sevenPairsShanten(c) < regularShanten([...c], 0);
     const orphans = table.melds === 0 && thirteenOrphansShanten(c) < Math.min(sevenPairsShanten(c), regularShanten([...c], 0));
-    const built = sevenPairs || orphans ? null : structure(c, d.kind, table.melds, table);
+    const built = sevenPairs || orphans ? null : structure(c, d.kind, table.melds, table, rival?.discard?.kind ?? -1);
 
     if (facing) {
       const dealIns = discards.map(l => l.dealIn).filter((x): x is number => x !== null);
@@ -906,16 +978,33 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
         const cost = `${dangerOf(push)}${push.dealInPoints ? `、当たれば平均約${pts(push.dealInPoints)}点` : ''}`;
         const be = breakEven(push);
         const ratio = be && be.have < be.need * 0.85 ? `局全体では和了${pct(push.win!)}・放銃${pct(push.ends!.dealIn)}。和了と放銃だけで比べても、和了率が放銃率の${times(be.need)}要るところ${times(be.have)}しかない。` : '';
-        add('押し引き', gain >= 0.01 ? `${say(push)}なら${shantenText(push.leave!.shanten)}で和了率は${pct(pick.win!)}→${pct(push.win!)}に上がるが、${cost}。${ratio || '釣り合わないという判断。'}` : `${say(push)}は${cost}。しかも和了率は上がらず、切る理由がない。`);
+        const pl2 = push.leave!;
+        const rate = pl2.shanten === 1 ? `（受け入れ${pl2.ukeire}枚、1巡あたりのテンパイ率は約${Math.round(pl2.ukeire * 5 / 6)}%）` : '';
+        const weak = pl2.shanten === 0 && !strongWait(pl2) && push.winPoints !== null && push.winPoints < (table.dealer ? 7700 : 5200) ? '愚形で打点も高くないテンパイは、リーチに押す見返りが小さい。' : '';
+        add('押し引き', gain >= 0.01 ? `${say(push)}なら${shantenText(push.leave!.shanten)}${rate}で和了率は${pct(pick.win!)}→${pct(push.win!)}に上がるが、${cost}。${ratio || '釣り合わないという判断。'}` : `${say(push)}は${cost}。しかも和了率は上がらず、切る理由がない。`);
+        if (weak && gain >= 0.01) reasons[reasons.length - 1].text += weak;
       } else if (stance === '押し') {
         const calm = [...discards].sort((a, b) => a.dealIn! - b.dealIn!)[0];
         const be = breakEven(pick);
         if (be && be.have >= be.need * 1.15) add('押し引き', `押した後の見込みは局全体で和了${pct(pick.win!)}・放銃${pct(pick.ends!.dealIn)}。和了れば平均約${pts(pick.winPoints!)}点、当たれば約${pts((pick.dealInPoints ?? pick.lossPoints)!)}点なので、和了率が放銃率の${times(be.need)}あれば釣り合う。実際は${times(be.have)}あり、押しが見合う。`);
         else if (calm !== pick && calm.win !== null && pick.win !== null && pick.win - calm.win >= 0.01) add('押し引き', `最も安全な${say(calm)}（放銃率${riskText(calm.dealIn)}）なら和了率は${pct(calm.win)}。押せば${pct(pick.win)}${pick.winPoints ? `・平均約${pts(pick.winPoints)}点` : ''}で、その差を取る判断。`);
       }
+      // The rules of thumb behind a push: a good wait pushes, a bad one needs points; a 1-shanten needs width.
+      if (stance === '押し' && !table.allLast) {
+        const big = pick.winPoints !== null && pick.winPoints >= (table.dealer ? 7700 : 5200);
+        const r = pl.ukeire * 5 / 6;
+        const note = pl.shanten === 0 ? (strongWait(pl) ? '良形テンパイは、リーチを受けても押すのが基本。' : big ? '愚形テンパイの押しは打点次第で、この打点なら押せる側。' : '')
+          : pl.shanten === 1 ? `切った後の1向聴は受け入れ${pl.ukeire}枚で、1巡あたりのテンパイ率にして約${Math.round(r)}%（枚数×5/6が目安）。${r >= 20 ? 'これだけ広ければ、テンパイしているつもりで押し引きを決めてよい。' : r < 12 && pick.winPoints !== null && pick.winPoints >= (table.dealer ? 18000 : 12000) ? `狭い1向聴だが、平均約${pts(pick.winPoints)}点の大物手なので押す。` : ''}` : '';
+        const own = reasons.find(x => x.topic === '押し引き');
+        if (note && own) own.text += note; else add('押し引き', note);
+      }
       if (stance === '守備優先') add('押し引き', `押し切るのでもベタオリでもない中間の選択。危険を抑えた${K}で${shantenText(pl.shanten)}を保ち、和了の目を残す。`);
       else if (stance === '回し打ち' && (pick.win ?? 0) >= 0.02) add('押し引き', `ベタオリとの違いは、安全寄りの牌を切りながら形を残すこと。テンパイし直せば和了の目がある（和了率${pct(pick.win!)}）。`);
-      add('守備', `${left > 0 ? `切った後も共通の安全牌が${left}枚残る。` : '切った後に共通の安全牌は残らず、次巡から選択が苦しくなる。'}${table.riichi.some(r => r.dealer) ? '相手は親なので失点は1.5倍。' : ''}`);
+      // Folding through needs about three safe tiles until mid-game and two late.
+      const enough = left >= (table.turn <= 11 ? 3 : 2);
+      const outlook = stance === 'ベタオリ' && enough ? '降り切る目安（中盤まで3枚・終盤2枚）に届いている。'
+        : stance === '押し' && left === 1 && table.turn <= 11 ? '中盤で安全牌1枚では降り切れないことが多く、押す後押しになる。' : '';
+      add('守備', `${left > 0 ? `切った後も共通の安全牌が${left}枚残る。` : '切った後に共通の安全牌は残らず、次巡から選択が苦しくなる。'}${outlook}${table.riichi.some(r => r.dealer) ? '相手は親なので失点は1.5倍。' : ''}`);
     } else if (rival && !nearWidest && rival.leave) {
       const e = rival.leave, ed = rival.discard!;
       const why: string[] = [];
@@ -959,7 +1048,11 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
       else if (after.length && pl.shanten > 0) add('狙い', `見える役は${planNames(after)}。${K}はその形に関わらないか、切っても残ります。`);
       else if (after.length === 0 && table.melds > 0 && pl.shanten > 0) add('狙い', '副露しているのに役がまだ見えない手。役の確保が最優先の課題です。');
     }
-    if (d.dora) add('打点', `${K}はドラ。1翻を手放してでも${facing ? '安全か速度' : '形と速度'}を取っています。`);
+    if (d.dora) {
+      const awkward = !facing && ((d.kind >= 27 && !yakuhaiKinds.includes(d.kind)) || d.kind % 9 === 0 || d.kind % 9 === 8) ? '客風や一九のドラは面子に組み込みにくく、手が進むほど浮きやすい。' : '';
+      const still = !facing && pick.winPoints !== null && pick.winPoints >= (table.dealer ? 7700 : 5200) ? '切っても打点は十分に残る手。' : '';
+      add('打点', `${K}はドラ。1翻を手放してでも${facing ? '安全か速度' : '形と速度'}を取っています。${awkward}${still}`);
+    }
     if (alive) add('期待値', trade(rival));
     if (!facing) {
       add('守備', guard(rival));
@@ -976,13 +1069,24 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
     if (alive) {
       if (pl.shanten === 1) {
         const good = goodDraws(pl, table.visible);
-        if (good.length && good.length < pl.ukeireKinds.length) add('次の変化', `${kinds(good.slice(0, 6))}引きなら好形テンパイ。残りの受けは愚形になります。`);
-        else if (good.length) add('次の変化', 'どの受けを引いても好形テンパイになる完全な1向聴です。');
-        else add('次の変化', table.melds > 0 ? 'どこを引いても待ちは4枚以下。良い形への組み替えを見ながら進めます。' : '今の形ではどこを引いても愚形テンパイ。好形への手変わりか、愚形でも曲げるかの判断になります。');
+        const mixed = good.length > 0 && good.length < pl.ukeireKinds.length;
+        // The shape of the 1-shanten, the way theory books sort it, and the runner-up's when it differs.
+        const form = !sevenPairs && regularShanten([...pl.part], pl.melds) === 1 ? oneShantenForm(pl.part, pl.melds, pl.ukeireKinds) : null;
+        const rf = form && rival?.leave?.shanten === 1 && regularShanten([...rival.leave.part], rival.leave.melds) === 1 ? oneShantenForm(rival.leave.part, rival.leave.melds, rival.leave.ukeireKinds) : null;
+        const formName = (f: { form: Form; spare: number }) => f.form === '完全形' ? '余り牌のない2面子形' : f.form === '余剰牌形' ? `2面子＋余り牌（${kindText(f.spare)}）の形`
+          : f.form === 'ヘッドレス' ? '雀頭のないヘッドレス形' : 'くっつき形（3面子1雀頭＋浮き牌2枚）';
+        const trait = !form ? '' : form.form === '完全形' ? '余り牌がない分、受けに無駄がない。'
+          : form.form === '余剰牌形' ? `${kindText(form.spare)}はテンパイの受けに関わらず、安全牌や変化の種に回せる。`
+          : form.form === 'ヘッドレス' ? `ターツが埋まっても雀頭ができてもテンパイする広い形${good.length < pl.ukeireKinds.length ? 'だが、面子が先にできると単騎待ちになりやすい' : ''}。`
+          : `浮き牌にくっつけばテンパイなので受けが広い${good.length < pl.ukeireKinds.length ? '反面、愚形テンパイも混ざりやすい' : ''}。`;
+        const shape = form ? `切った後は${formName(form)}${rf && rf.form !== form.form ? `（${say(rival!)}なら${formName(rf)}）` : ''}。${trait}` : '';
+        if (mixed) add('次の変化', `${shape}${kinds(good.slice(0, 6))}引きなら好形テンパイ。残りの受けは愚形になります。`);
+        else if (good.length) add('次の変化', `${shape}どの受けを引いても好形テンパイになる1向聴です。`);
+        else add('次の変化', shape + (table.melds > 0 ? 'どこを引いても待ちは4枚以下。良い形への組み替えを見ながら進めます。' : '今の形ではどこを引いても愚形テンパイ。好形への手変わりか、愚形でも曲げるかの判断になります。'));
       } else if (pl.shanten === 0) {
         const imp = improvements(pl.part, pl.melds, table.visible);
         if (furiten(pl)) add('次の変化', '待ちに自分の捨て牌が含まれるフリテン。ロンはできません。');
-        if (imp.length) add('次の変化', `${kinds(imp.slice(0, 4).map(x => x.kind))}引きで待ちが最大${imp[0].total}枚に広がります。`);
+        if (imp.length) add('次の変化', `${kinds(imp.slice(0, 4).map(x => x.kind))}${imp.length > 4 ? 'など' : ''}引きで待ちが最大${imp[0].total}枚に広がります。`);
       }
     }
   }
@@ -1003,7 +1107,13 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
     else if (table.lastTwo) { const t = lastTwoText(table); if (t) situation.push({ topic: '点棒状況', text: t }); }
     else if (table.place === 1 && ['押し', '先制リーチ', '追っかけリーチ'].includes(stance) && facing)
       situation.push({ topic: '点棒状況', text: 'トップ目でも、まだ局数が残る平場。着順を守りに行くより、この局の収支を大きくする方を取る。' });
+    // Someone about to go bust ends the game early: the hand is played with placement in mind like an all-last.
+    const bust = table.allLast ? undefined : table.scores.map((v, s) => ({ v, s })).filter(x => x.s !== seat && x.v < 2000).sort((a, b) => a.v - b.v)[0];
+    if (bust) situation.push({ topic: '点棒状況', text: `${seatName(bust.s, table)}の持ち点が${comma(bust.v)}点で飛び寸前。誰かが飛べばその場で終局なので、平場より着順の比重が重い。` });
   }
+  // Sticks on the table are paid to the winner on top of the hand.
+  if (!table.allLast && table.kyotaku >= 2 && ['押し', '先制リーチ', '追っかけリーチ', '鳴き', '無理なく前進'].includes(stance) && (pick.win ?? 0) >= 0.1)
+    add('点棒状況', `場に供託${table.kyotaku}本（${comma(table.kyotaku * 1000)}点）。和了ればこの分が上乗せされるので、和了に向かう価値が上がる。`);
   if (situation.length) {
     // Keep a score reason already written (riichi stick) next to the new ones.
     const own = reasons.filter(r => r.topic === '点棒状況');
