@@ -40,32 +40,42 @@ export function App() {
     <div className="screen home">
       <h1>目細麻雀</h1>
       <p className="credit">AI：<a href="https://riichi.miai.moe/" target="_blank" rel="noreferrer">Miai Mahjong by nanomena</a></p>
-      <p className="muted">Miai 3人と対局しながら、ヒントで「Miai ならどう打つか」と「なぜその手か」を確認できます。すべてこの端末の中で動きます。</p>
+      <p className="muted">Miai がどう打つか、なぜその手かを確かめながら練習できます。すべてこの端末の中で動きます。</p>
+      {screen === 'loading' && <p className="loading">{progress || '準備中…'}<br /><span className="small">初回だけ約52MBをダウンロードします（Wi-Fi 推奨）。2回目からは端末に保存されたものを使います。</span></p>}
+      <div className="modes">
+        <button className="mode main" disabled={screen === 'loading'} onClick={() => start('game')}><b>対局する</b><small>Miai 3人と打つ。ヒントで最善手と理由を見られる</small></button>
+        <button className="mode" disabled={screen === 'loading'} onClick={() => start('nanikiru')}><b>何切る（簡易）</b><small>手牌14枚とドラだけで、すぐ聞く</small></button>
+        <button className="mode" disabled={screen === 'loading'} onClick={() => start('detail')}><b>何切る（詳細）</b><small>捨て牌・鳴き・リーチ・点数まで入れて聞く</small></button>
+      </div>
       <div className="opts">
-        <label>対局の長さ
-          <select value={settings.half ? 'half' : 'east'} onChange={e => set({ half: e.target.value === 'half' })}>
-            <option value="half">東南戦（半荘）</option><option value="east">東風戦</option>
-          </select>
-        </label>
         <label>Miai の打ち方
           <select value={settings.bot} onChange={e => set({ bot: e.target.value })}>
             <option value="A">A：トップ狙い</option><option value="B">B：バランス</option><option value="C">C：ラス回避</option>
           </select>
         </label>
-        <label>ヒント
-          <select value={settings.hint ? (settings.autoHint ? 'auto' : 'on') : 'off'} onChange={e => set({ hint: e.target.value !== 'off', autoHint: e.target.value === 'auto' })}>
-            <option value="on">使う（ボタンで表示）</option><option value="auto">毎回表示</option><option value="off">使わない（少し軽くなる）</option>
-          </select>
-        </label>
-        <label>AI の打牌の速さ
-          <select value={settings.pace} onChange={e => set({ pace: Number(e.target.value) })}>
-            <option value={0}>最速</option><option value={500}>ふつう</option><option value={1000}>ゆっくり</option>
-          </select>
-        </label>
       </div>
-      <div className="start-row"><button className="primary big" onClick={() => start('game')}>対局を始める</button><button onClick={() => start('nanikiru')}>何切る（簡易）</button><button onClick={() => start('detail')}>何切る（詳細）</button><button onClick={() => setStats(true)}>成績を見る</button></div>
+      <details className="game-opts">
+        <summary>対局の設定 <span className="muted small">{settings.half ? '半荘' : '東風'}・ヒント{settings.hint ? (settings.autoHint ? '毎回' : 'ボタン') : 'なし'}・{settings.pace === 0 ? '最速' : settings.pace === 500 ? 'ふつう' : 'ゆっくり'}</span></summary>
+        <div className="opts">
+          <label>対局の長さ
+            <select value={settings.half ? 'half' : 'east'} onChange={e => set({ half: e.target.value === 'half' })}>
+              <option value="half">東南戦（半荘）</option><option value="east">東風戦</option>
+            </select>
+          </label>
+          <label>ヒント
+            <select value={settings.hint ? (settings.autoHint ? 'auto' : 'on') : 'off'} onChange={e => set({ hint: e.target.value !== 'off', autoHint: e.target.value === 'auto' })}>
+              <option value="on">使う（ボタンで表示）</option><option value="auto">毎回表示</option><option value="off">使わない（少し軽くなる）</option>
+            </select>
+          </label>
+          <label>AI の打牌の速さ
+            <select value={settings.pace} onChange={e => set({ pace: Number(e.target.value) })}>
+              <option value={0}>最速</option><option value={500}>ふつう</option><option value={1000}>ゆっくり</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      <button className="link stats-link" onClick={() => setStats(true)}>成績を見る →</button>
       {stats && <StatsCard onClose={() => setStats(false)} />}
-      {screen === 'loading' && <p className="muted">{progress || '準備中…'}<br />初回だけ約52MBをダウンロードします（Wi-Fi 推奨）。2回目からは端末に保存されたものを使います。</p>}
       {error && <p className="error">読み込めませんでした：{error}</p>}
       <p className="muted small">ルール：天鳳ルール（赤ドラ3枚・喰いタンあり）。Miai の作者の希望により、オンライン対局中のリアルタイム補助には使わないでください。</p>
       <p className="muted small"><a href="./credits.html">クレジットとライセンス</a></p>

@@ -185,3 +185,27 @@ a { color: #9fd8ff; }
 .dt-edit .tg.on { background: #3f8a66; color: #fff; border-color: #3f8a66; font-weight: 700; }
 .dt-chi { display: inline-flex; gap: 1px; align-items: center; }
 .dt-edit .muted { color: #666; }
+/* ホーム */
+.modes { display: grid; gap: 10px; margin: 14px 0 12px; }
+.mode { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; padding: 14px 16px; border-radius: 12px; background: #1b3a2e; border: 1px solid #3d6352; }
+.mode b { font-size: 18px; }
+.mode small { font-size: 12.5px; color: #b9cfc3; }
+.mode.main { background: #e0a526; border-color: #e0a526; color: #1b1b1b; }
+.mode.main small { color: #4a3a10; }
+.mode:disabled { opacity: .5; }
+.game-opts { margin: 0 0 8px; }
+.game-opts summary { padding: 10px 12px; background: #1b3a2e; border-radius: 10px; font-weight: 700; }
+.game-opts .opts { margin-top: 8px; }
+.stats-link { display: block; margin: 6px 0 10px; font-size: 15px; }
+.loading { background: #1b3a2e; border-radius: 10px; padding: 10px 12px; color: #ffe9a8; }
+.home .opts { margin: 0 0 10px; }
+/* 何切る：下に固定する操作バー */
+.nk-bar { position: sticky; bottom: 0; z-index: 5; background: rgba(18, 41, 31, .97); border-top: 1px solid #3d6352; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; }
+.nk-bar .msg { flex: 1; font-size: 13px; color: #ffe9a8; line-height: 1.35; }
+.nk-bar .msg.warn { color: #ffd54a; }
+.nk-bar .primary { flex: none; padding: 11px 18px; font-size: 16px; }
+.nk-bar .primary:disabled { opacity: .45; }
+/* ヒント表：候補名を途中で折らない */
+.hint-table td:first-child { white-space: normal; word-break: keep-all; overflow-wrap: anywhere; min-width: 4.8em; }
+.hint-table td:last-child, .hint-table th:last-child { white-space: normal; }
+.hint-table th, .hint-table td { padding: 3px 3px; }

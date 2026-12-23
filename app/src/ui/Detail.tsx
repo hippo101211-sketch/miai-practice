@@ -34,6 +34,8 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
   const { setup, rc, rule } = sit;
   const update = (f: (x: Draft) => Draft) => { setD(o => { const n = f(o); localStorage.setItem(KEY, JSON.stringify(n)); return n; }); clear(); };
   const width = Math.min(document.documentElement.clientWidth, 560);
+  const resRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { if (result && result !== 'loading') { const t = setTimeout(() => resRef.current?.scrollIntoView({ block: 'start' }), 80); return () => clearTimeout(t); } }, [result]);
 
   const me = seatOf(setup);
   const toSeat = (rel: number) => (me + rel) % 4;
@@ -110,7 +112,7 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
             <span className="dt-tiles">
               {d.rivers[rel].map((e, i) => (
                 <span key={i} className={`dt-t${sel?.rel === rel && sel.i === i ? ' sel' : ''}`} onClick={ev => { ev.stopPropagation(); setTarget({ kind: 'river', rel }); setSel({ rel, i }); }}>
-                  <Tile pai={e.pai} w={Math.floor(tw * 0.8)} giri={e.tsumogiri} side={e.riichi} called={!!e.call} />
+                  <Tile pai={e.pai} w={tw} giri={e.tsumogiri} side={e.riichi} called={!!e.call} />
                   {e.call && <small>{REL[e.call.by]}{e.call.type === 'chi' ? 'チー' : 'ポン'}</small>}
                 </span>
               ))}
@@ -187,16 +189,13 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
 
       <SituationFields {...sit} />
 
-      {built.error ? <p className="nk-warn small nk-note">{built.error}</p> : null}
       {preview && (
         <details className="nk-sit" open>
           <summary>この局面（確認用）</summary>
           <Board s={preview} size={width - 36} open={null} />
         </details>
       )}
-      <div className="nk-buttons">
-        <button className="primary big" disabled={!built.built || result === 'loading'} onClick={ask}>Miai に聞く</button>
-      </div>
+      <div ref={resRef} />
       {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
       {noChoice && <p className="nk-note">この局面では、あなたに選べる行動がありません（鳴けない牌など）。</p>}
       {asked && result !== null && !noChoice && <HintPanel left={left} result={result} events={asked.events} seat={asked.p.me} hand={handNow} onClose={clear} />}
@@ -204,6 +203,10 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
         <ValuePanel result={result} seat={asked.p.me} setup={setup} rule={rule} allLast={setup.bakaze === (rc.length === 'half' ? 'S' : 'E') && setup.kyoku === 4} />
       )}
       <p className="muted small nk-note">点数は「今の点数」（このリーチ棒を払った後）で入れてください。暗槓・明槓・加槓はまだ入れられません。自分の捨て牌は、すべてツモ切り扱いで Miai に渡しています。</p>
+      <div className="nk-bar">
+        <span className={`msg${built.error ? ' warn' : ''}`}>{result === 'loading' ? 'Miai が考えています…' : built.error ?? '準備できました'}</span>
+        <button className="primary" disabled={!built.built || result === 'loading'} onClick={ask}>Miai に聞く</button>
+      </div>
     </div>
   );
 }

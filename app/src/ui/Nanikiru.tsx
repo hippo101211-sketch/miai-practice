@@ -84,6 +84,8 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const [asked, setAsked] = React.useState<{ events: MjaiEvent[]; hand: string[]; seat: number; setup: Setup } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const width = Math.min(document.documentElement.clientWidth, 560);
+  const resRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => { if (result && result !== 'loading') { const t = setTimeout(() => resRef.current?.scrollIntoView({ block: 'start' }), 80); return () => clearTimeout(t); } }, [result]);
 
   const all = dora ? [...tiles, dora] : tiles;
   const clearResult = () => { setResult(null); setAsked(null); setError(null); };
@@ -147,11 +149,6 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         })}
         {tiles.length < 14 && Array.from({ length: 14 - tiles.length }, (_, i) => <span key={`e${i}`} className="nk-slot" style={{ width: hw, height: Math.round(hw * 1.36) }} />)}
       </div>
-      <p className="nk-step">
-        {tiles.length < 14 ? <>① 下の牌をタップして手牌を入れる（あと<b>{14 - tiles.length}</b>枚・最後の1枚がツモ）</>
-          : !dora || pickDora ? <>② ドラ表示牌をタップ</>
-          : <>③「Miai に聞く」を押す</>}
-      </p>
 
       <div className="nk-opts">
         <button className={`nk-dora${pickDora ? ' on' : ''}`} onClick={() => setPickDora(v => !v)}>
@@ -182,9 +179,6 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         <button onClick={() => { setTiles([]); setDora(null); clearResult(); }}>全部消す</button>
         <button onClick={random}>ランダム</button>
       </div>
-      <div className="nk-buttons">
-        <button className="primary big" disabled={tiles.length !== 14 || !dora || result === 'loading'} onClick={ask}>Miai に聞く</button>
-      </div>
       {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
 
       <SituationFields {...sit} />
@@ -199,6 +193,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         {textErr && <p className="error small">{textErr}</p>}
       </details>
 
+      <div ref={resRef} />
       {asked && result !== null && <HintPanel left={left} result={result} events={asked.events} seat={asked.seat} hand={asked.hand} onClose={clearResult} />}
       {asked && result && result !== 'loading' && (
         <ValuePanel result={result} seat={asked.seat} setup={asked.setup} rule={rule} allLast={asked.setup.bakaze === (rc.length === 'half' ? 'S' : 'E') && asked.setup.kyoku === 4} />
@@ -209,6 +204,14 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
           {asked.setup.jikaze > 0 ? `先に引く${asked.setup.jikaze}人は、それぞれ字牌か老頭牌を1枚ツモ切りした扱いです。` : ''}
         </p>
       )}
+      <div className="nk-bar">
+        <span className="msg">
+          {result === 'loading' ? 'Miai が考えています…'
+            : tiles.length < 14 ? `手牌をタップ（あと${14 - tiles.length}枚・最後の1枚がツモ）`
+            : !dora || pickDora ? 'ドラ表示牌をタップ' : '準備できました'}
+        </span>
+        <button className="primary" disabled={tiles.length !== 14 || !dora || result === 'loading'} onClick={ask}>Miai に聞く</button>
+      </div>
     </div>
   );
 }
