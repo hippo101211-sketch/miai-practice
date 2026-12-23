@@ -15,7 +15,7 @@ import { unseen } from '../game/count.ts';
 import { recordGame, recordHand } from '../game/stats.ts';
 import { playSound } from '../game/sound.ts';
 
-export interface Settings { half: boolean; bot: string; hint: boolean; pace: number; autoHint: boolean; noCall: boolean; autoHora: boolean; autoGiri: boolean; openHands: boolean; counter: boolean; sound: boolean }
+export interface Settings { half: boolean; bot: string; hint: boolean; pace: number; autoHint: boolean; noCall: boolean; autoHora: boolean; autoGiri: boolean; openHands: boolean; counter: boolean; sound: boolean; doubleTap: boolean }
 
 const CALLS = new Set(['chi', 'pon', 'daiminkan']);
 
@@ -69,6 +69,9 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
   const [hintOpen, setHintOpen] = React.useState(settings.autoHint);
   const [hint, setHint] = React.useState<StepAnalysisResult | null | 'loading'>(null);
   const [calls, setCalls] = React.useState<Call[]>([]);
+  // With the double-tap setting, the first tap only picks the tile; a second tap on it discards.
+  const [picked, setPicked] = React.useState<{ pai: string; drawn: boolean } | null>(null);
+  React.useEffect(() => setPicked(null), [legal]);
   const choose = React.useRef<((i: number) => void) | null>(null);
   const next = React.useRef<(() => void) | null>(null);
   const driver = React.useRef<Driver | null>(null);
@@ -134,6 +137,8 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
   const discards = (legal ?? []).map((a, i) => ({ a, i })).filter(x => x.a.type === 'dahai');
   const buttons = (legal ?? []).map((a, i) => ({ a, i })).filter(x => x.a.type !== 'dahai');
   const tapTile = (pai: string, isDrawn: boolean) => {
+    if (settings.doubleTap && !(picked && picked.pai === pai && picked.drawn === isDrawn)) { setPicked({ pai, drawn: isDrawn }); return; }
+    setPicked(null);
     const exact = discards.find(x => x.a.pai === pai && !!x.a.tsumogiri === isDrawn) ?? discards.find(x => x.a.pai === pai);
     if (exact) act(exact.i);
   };
@@ -151,13 +156,20 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
       <div className="toggles">
-        <button className={`tg${settings.noCall ? '' : ' on'}`} onClick={() => onSettings({ noCall: !settings.noCall })}>鳴き</button>
-        <button className={`tg${settings.autoHora ? ' on' : ''}`} onClick={() => onSettings({ autoHora: !settings.autoHora })}>自動和了</button>
-        <button className={`tg${settings.autoGiri ? ' on' : ''}`} onClick={() => onSettings({ autoGiri: !settings.autoGiri })}>ツモ切り</button>
-        {settings.hint && <button className={`tg${hintOpen ? ' on' : ''}`} onClick={() => setHintOpen(v => !v)}>ヒント</button>}
-        <button className={`tg${settings.counter ? ' on' : ''}`} onClick={() => onSettings({ counter: !settings.counter })}>残り牌</button>
-        <button className={`tg${settings.openHands ? ' on' : ''}`} onClick={() => onSettings({ openHands: !settings.openHands })}>手牌公開</button>
-        <button className={`tg${settings.sound ? ' on' : ''}`} onClick={() => onSettings({ sound: !settings.sound })}>音</button>
+        {[
+          { name: '鳴き', on: !settings.noCall, yes: 'あり', no: 'なし', tip: '「なし」にすると、鳴ける場面を自動でスキップします', flip: () => onSettings({ noCall: !settings.noCall }) },
+          { name: '和了', on: settings.autoHora, yes: '自動', no: '手動', tip: '「自動」にすると、和了れるときに自動で和了ります', flip: () => onSettings({ autoHora: !settings.autoHora }) },
+          { name: 'ツモ切り', on: settings.autoGiri, yes: '自動', no: '手動', tip: '「自動」にすると、ツモった牌をそのまま切ります', flip: () => onSettings({ autoGiri: !settings.autoGiri }) },
+          ...(settings.hint ? [{ name: 'ヒント', on: hintOpen, yes: '表示', no: '隠す', tip: 'Miai のおすすめと理由', flip: () => setHintOpen(v => !v) }] : []),
+          { name: '残り牌', on: settings.counter, yes: '表示', no: '隠す', tip: '見えていない牌の枚数', flip: () => onSettings({ counter: !settings.counter }) },
+          { name: '手牌公開', on: settings.openHands, yes: 'オン', no: 'オフ', tip: '相手の手牌を見せる（検討用）', flip: () => onSettings({ openHands: !settings.openHands }) },
+          { name: '2度押し', on: settings.doubleTap, yes: 'オン', no: 'オフ', tip: '「オン」にすると、同じ牌を2回タップしたときだけ切ります', flip: () => onSettings({ doubleTap: !settings.doubleTap }) },
+          { name: '音', on: settings.sound, yes: 'オン', no: 'オフ', tip: '牌の音', flip: () => onSettings({ sound: !settings.sound }) },
+        ].map(t => (
+          <button key={t.name} className={`tg${t.on ? ' on' : ''}`} title={t.tip} aria-pressed={t.on} onClick={t.flip}>
+            <small>{t.name}</small><b>{t.on ? t.yes : t.no}</b>
+          </button>
+        ))}
       </div>
       <div className="board-wrap">
         <Board s={table} size={width} open={open} />
@@ -170,13 +182,13 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
         </span>
       </div>
       <div className="hand" style={{ paddingLeft: Math.max(2, Math.floor((width - 14 * tw - 22) / 2)) }}>
-        {hand.map((t, i) => <Tile key={`${i}${t}`} pai={t} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(t)} onClick={legal && canDiscard(t) ? () => tapTile(t, false) : undefined} lift={bestPai !== null && kindOf(bestPai) === kindOf(t) && bestPai === t} />)}
+        {hand.map((t, i) => <Tile key={`${i}${t}`} pai={t} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(t)} onClick={legal && canDiscard(t) ? () => tapTile(t, false) : undefined} lift={bestPai !== null && kindOf(bestPai) === kindOf(t) && bestPai === t} picked={!!picked && !picked.drawn && picked.pai === t && hand.indexOf(t) === i} />)}
         {drawn && <span className="gap" />}
-        {drawn && <Tile pai={drawn} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(drawn)} onClick={legal && canDiscard(drawn) ? () => tapTile(drawn, true) : undefined} lift={bestPai === drawn} />}
+        {drawn && <Tile pai={drawn} w={tw} dim={!!legal && discards.length > 0 && !canDiscard(drawn)} onClick={legal && canDiscard(drawn) ? () => tapTile(drawn, true) : undefined} lift={bestPai === drawn} picked={!!picked && picked.drawn} />}
       </div>
       <div className="actions">
         {buttons.map(({ a, i }) => <button key={i} className={a.type === 'none' ? 'skip' : 'act'} onClick={() => act(i)}>{label(a)}</button>)}
-        {legal && discards.length > 0 && buttons.length === 0 && <span className="muted small">切る牌をタップ</span>}
+        {legal && discards.length > 0 && buttons.length === 0 && <span className="muted small">{settings.doubleTap ? (picked ? `もう一度タップで${tileJa(picked.pai)}を切る` : '切る牌を2回タップ') : '切る牌をタップ'}</span>}
         {!legal && !reveal && !end && <span className="muted small">Miai が考えています…</span>}
       </div>
       {settings.counter && <TileCounter left={left} width={width} />}

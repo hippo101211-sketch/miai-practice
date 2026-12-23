@@ -6,7 +6,7 @@ import { Nanikiru } from './Nanikiru.tsx';
 import { Detail } from './Detail.tsx';
 
 const KEY = 'mj-settings-v1';
-const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
+const load = (): Settings => ({ half: true, bot: 'B', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, doubleTap: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') });
 
 let shared: AiClient | null = null;
 
