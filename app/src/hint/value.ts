@@ -32,6 +32,10 @@ function labelOf(m: { type: string; pai?: unknown } | null): string {
   if (m.type === 'ankan') return '暗槓';
   if (m.type === 'kakan') return '加槓';
   if (m.type === 'ryukyoku') return '九種九牌';
+  if (m.type === 'none') return '鳴かない';
+  if (m.type === 'pon') return `ポン（${tileJa(m.pai as string)}）`;
+  if (m.type === 'daiminkan') return `カン（${tileJa(m.pai as string)}）`;
+  if (m.type === 'chi') return `チー（${((m as { consumed?: string[] }).consumed ?? []).map(tileJa).join('')}）`;
   return m.type;
 }
 

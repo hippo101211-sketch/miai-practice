@@ -1,7 +1,7 @@
 import React from 'react';
 import type { StepAnalysisResult } from '../ai/protocol.ts';
 import { finalPoints, valuesOf, type Rule } from '../hint/value.ts';
-import { scoresBySeat, type Setup } from './Nanikiru.tsx';
+import { scoresBySeat, type Setup } from './Situation.tsx';
 
 const signed = (x: number, d = 0) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })}`;
 const pct = (x: number) => `${Math.round(x * 100)}%`;
