@@ -12,10 +12,8 @@ import { RULES, type Rule } from '../hint/value.ts';
 
 const WINDS = ['E', 'S', 'W', 'N'];
 const ROWS = [
-  ['1m', '2m', '3m', '4m', '5m', '6m', '7m', '8m', '9m'],
-  ['1p', '2p', '3p', '4p', '5p', '6p', '7p', '8p', '9p'],
-  ['1s', '2s', '3s', '4s', '5s', '6s', '7s', '8s', '9s'],
-  ['E', 'S', 'W', 'N', 'P', 'F', 'C', '5mr', '5pr', '5sr'],
+  ...['m', 'p', 's'].map(x => ['1', '2', '3', '4', '5', '5r', '6', '7', '8', '9'].map(n => (n === '5r' ? `5${x}r` : `${n}${x}`))),
+  ['E', 'S', 'W', 'N', 'P', 'F', 'C'],
 ];
 const HONOR_Z = ['E', 'S', 'W', 'N', 'P', 'F', 'C'];
 
@@ -108,8 +106,12 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const tap = (t: string) => {
     if (pickDora) { if (dora === t || canAdd(tiles, t)) { setDora(t); setPickDora(false); clearResult(); } return; }
     if (tiles.length >= 14 || !canAdd(all, t)) return;
-    setTiles([...tiles, t]); clearResult();
+    const next = [...tiles, t];
+    setTiles(next); clearResult();
+    // The fourteenth tile is the draw; the dora indicator comes next.
+    if (next.length === 14 && !dora) setPickDora(true);
   };
+  const undoOne = () => { if (tiles.length) { setTiles(tiles.slice(0, -1)); clearResult(); } };
   const remove = (i: number) => { setTiles(tiles.filter((_, j) => j !== i)); clearResult(); };
   const loadText = () => {
     const h = parseHand(text);
@@ -136,7 +138,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const left = React.useMemo(() => (table ? unseen(table) : {}), [table]);
   const best = result && result !== 'loading' ? result.top_k[0]?.mjai : null;
   const bestPai = best && (best.type === 'dahai' || best.type === 'reach_dahai') ? (best.pai as string) : null;
-  const pw = Math.floor((width - 24) / 10.6);
+  const pw = Math.floor((width - 30) / 10.9);
   const hw = Math.floor((width - 24) / 15);
   const shown = tiles.length === 14 ? [...sortTiles(tiles.slice(0, 13)), tiles[13]] : sortTiles(tiles);
   const indexOf = (t: string, nth: number) => { let c = -1; return tiles.findIndex((x, j) => !(tiles.length === 14 && j === 13) && x === t && ++c === nth); };
@@ -148,7 +150,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
       <h2 className="nk-title">何切る</h2>
-      <p className="muted small nk-lead">手牌14枚とドラ表示牌を入れると、Miai が何を切るかと、その理由を出します。最後に入れた1枚がツモ牌です。</p>
+      <p className="muted small nk-lead">手牌14枚とドラ表示牌を入れると、Miai が何を切るかと、その理由を出します。</p>
 
       <div className="nk-hand">
         {shown.map((t, i) => {
@@ -161,31 +163,48 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         })}
         {tiles.length < 14 && Array.from({ length: 14 - tiles.length }, (_, i) => <span key={`e${i}`} className="nk-slot" style={{ width: hw, height: Math.round(hw * 1.36) }} />)}
       </div>
-      <p className="muted small nk-note">{tiles.length}/14枚　手牌の牌をタップすると外せます</p>
+      <p className="nk-step">
+        {tiles.length < 14 ? <>① 下の牌をタップして手牌を入れる（あと<b>{14 - tiles.length}</b>枚・最後の1枚がツモ）</>
+          : !dora || pickDora ? <>② ドラ表示牌をタップ</>
+          : <>③「Miai に聞く」を押す</>}
+      </p>
 
       <div className="nk-opts">
         <button className={`nk-dora${pickDora ? ' on' : ''}`} onClick={() => setPickDora(v => !v)}>
           ドラ表示 {dora ? <Tile pai={dora} w={18} /> : <span className="muted">未選択</span>}
         </button>
+        <span className="muted small">手牌の牌をタップすると外せます</span>
       </div>
-      {pickDora && <p className="small nk-pick">下の牌からドラ表示牌を1枚選んでください。</p>}
 
-      <div className="nk-palette">
+      <div className={`nk-palette${pickDora ? ' dora' : ''}`}>
         {ROWS.map((row, r) => (
           <div key={r} className="nk-row">
-            {row.map(t => <Tile key={t} pai={t} w={pw} dim={!pickDora && (tiles.length >= 14 || !canAdd(all, t))} onClick={() => tap(t)} />)}
+            {row.map(t => {
+              const rest = t.endsWith('r') ? (all.includes(t) ? 0 : Math.min(1, 4 - count(all, t))) : 4 - count(all, t);
+              const off = !pickDora && (tiles.length >= 14 || !canAdd(all, t));
+              return (
+                <button key={t} type="button" className="nk-cell" disabled={off} onClick={() => tap(t)}>
+                  <Tile pai={t} w={pw} />
+                  <small>×{Math.max(0, rest)}</small>
+                </button>
+              );
+            })}
           </div>
         ))}
       </div>
 
-      <div className="nk-text">
-        <input value={text} onChange={e => setText(e.target.value)} placeholder="文字で入力：123m406p789s1122z" inputMode="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-        <button onClick={loadText}>反映</button>
+      <div className="nk-buttons">
+        <button onClick={undoOne} disabled={!tiles.length}>1枚戻す</button>
+        <button onClick={() => { setTiles([]); setDora(null); clearResult(); }}>全部消す</button>
+        <button onClick={random}>ランダム</button>
       </div>
-      {textErr && <p className="error small">{textErr}</p>}
+      <div className="nk-buttons">
+        <button className="primary big" disabled={tiles.length !== 14 || !dora || result === 'loading'} onClick={ask}>Miai に聞く</button>
+      </div>
+      {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
 
-      <details className="nk-sit" open>
-        <summary>点数状況</summary>
+      <details className="nk-sit">
+        <summary>点数状況・ルール <span className="muted small">{setup.bakaze === 'E' ? '東' : '南'}{setup.kyoku}局 {WIND[setup.jikaze]}家 {setup.scores[0].toLocaleString()}点</span></summary>
         <div className="nk-grid">
           <label>局
             <select value={`${setup.bakaze}${setup.kyoku}`} onChange={e => setSetup({ bakaze: e.target.value[0], kyoku: Number(e.target.value[1]) })}>
@@ -226,13 +245,15 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         </div>
       </details>
 
-      <div className="nk-buttons">
-        <button onClick={random}>ランダム</button>
-        <button onClick={() => { setTiles([]); clearResult(); }}>全部消す</button>
-        <button className="primary" disabled={tiles.length !== 14 || !dora || result === 'loading'} onClick={ask}>Miai に聞く</button>
-      </div>
-      {tiles.length === 14 && !dora && <p className="muted small nk-note">ドラ表示牌を選ぶと聞けます。</p>}
-      {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
+      <details className="nk-sit">
+        <summary>文字で入力（キーボード向け）</summary>
+        <div className="nk-text">
+          <input value={text} onChange={e => setText(e.target.value)} placeholder="例：123m406p789s1122z" inputMode="text" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+          <button onClick={loadText}>反映</button>
+        </div>
+        <p className="muted small">0＝赤5、z の 1〜7＝東南西北白發中。</p>
+        {textErr && <p className="error small">{textErr}</p>}
+      </details>
 
       {asked && result !== null && <HintPanel left={left} result={result} events={asked.events} seat={asked.seat} hand={asked.hand} onClose={clearResult} />}
       {asked && result && result !== 'loading' && (
