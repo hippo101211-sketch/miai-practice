@@ -6,14 +6,20 @@ import { Nanikiru } from './Nanikiru.tsx';
 import { Detail } from './Detail.tsx';
 
 const KEY = 'mj-settings-v1';
-const DEFAULTS: Settings = { half: true, bot: 'C', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, doubleTap: false };
+const DEFAULTS: Settings = { half: true, bot: 'C', hint: true, pace: 500, autoHint: false, noCall: false, autoHora: false, autoGiri: false, openHands: false, counter: false, sound: true, doubleTap: true };
 // The default style moved from B to C: settings saved before that hold the old default, so they are switched once.
 const STYLE_KEY = 'mj-style-default';
+// Likewise for the double tap, which is now on by default.
+const TAP_KEY = 'mj-tap-default';
 const load = (): Settings => {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>;
   if (localStorage.getItem(STYLE_KEY) !== 'C') {
     if (saved.bot === 'B') { saved.bot = 'C'; localStorage.setItem(KEY, JSON.stringify(saved)); }
     localStorage.setItem(STYLE_KEY, 'C');
+  }
+  if (localStorage.getItem(TAP_KEY) !== 'on') {
+    if (saved.doubleTap === false) { saved.doubleTap = true; localStorage.setItem(KEY, JSON.stringify(saved)); }
+    localStorage.setItem(TAP_KEY, 'on');
   }
   return { ...DEFAULTS, ...saved };
 };
