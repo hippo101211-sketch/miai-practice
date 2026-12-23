@@ -7,6 +7,8 @@ import { unseen, KINDS } from '../game/count.ts';
 import { kindOf, sortTiles, tileJa, WIND } from '../game/tiles.ts';
 import { Tile } from './Tile.tsx';
 import { HintPanel } from './HintPanel.tsx';
+import { ValuePanel } from './ValuePanel.tsx';
+import { RULES, type Rule } from '../hint/value.ts';
 
 const WINDS = ['E', 'S', 'W', 'N'];
 const ROWS = [
@@ -55,30 +57,49 @@ function fillerDiscards(n: number, used: string[], avoid: string[]): string[] {
   return out;
 }
 
-export function buildEvents(hand: string[], drawn: string, dora: string, bakaze: string, jikaze: number): MjaiEvent[] {
-  // Always the first hand of the round with seat 0 dealing, so our seat number is our seat wind.
-  const me = jikaze;
+export interface Setup { bakaze: string; kyoku: number; jikaze: number; honba: number; kyotaku: number; scores: number[] /* 自分・下家・対面・上家 */ }
+
+/** Our seat number for the setup: the dealer sits at kyoku − 1 and seat winds run from there. */
+export const seatOf = (u: Setup) => (u.kyoku - 1 + u.jikaze) % 4;
+/** Scores by seat number, from the player's own-first order. */
+export const scoresBySeat = (u: Setup) => { const me = seatOf(u); return [0, 1, 2, 3].map(s => u.scores[(s - me + 4) % 4]); };
+
+export function buildEvents(hand: string[], drawn: string, dora: string, u: Setup): MjaiEvent[] {
+  const oya = u.kyoku - 1, me = seatOf(u);
   const hidden = Array(13).fill('?');
   const ev: MjaiEvent[] = [{
-    type: 'start_kyoku', bakaze, kyoku: 1, honba: 0, kyotaku: 0, oya: 0, dora_marker: dora,
-    scores: [25000, 25000, 25000, 25000], tehais: [0, 1, 2, 3].map(s => (s === me ? [...hand] : hidden)),
+    type: 'start_kyoku', bakaze: u.bakaze, kyoku: u.kyoku, honba: u.honba, kyotaku: u.kyotaku, oya, dora_marker: dora,
+    scores: scoresBySeat(u), tehais: [0, 1, 2, 3].map(s => (s === me ? [...hand] : hidden)),
   }];
-  const fill = fillerDiscards(me, [...hand, drawn, dora], [bakaze, WINDS[jikaze], kindOf(dora)]);
-  for (let actor = 0; actor < me; actor++) ev.push({ type: 'tsumo', actor, pai: '?' }, { type: 'dahai', actor, pai: fill[actor], tsumogiri: true });
+  // Everyone from the dealer up to us draws and discards once first.
+  const fill = fillerDiscards(u.jikaze, [...hand, drawn, dora], [u.bakaze, WINDS[u.jikaze], kindOf(dora)]);
+  for (let i = 0; i < u.jikaze; i++) {
+    const actor = (oya + i) % 4;
+    ev.push({ type: 'tsumo', actor, pai: '?' }, { type: 'dahai', actor, pai: fill[i], tsumogiri: true });
+  }
   ev.push({ type: 'tsumo', actor: me, pai: drawn });
   return ev;
 }
+
+const RULE_KEY = 'mj-rule-v1';
+const SETUP_KEY = 'mj-setup-v1';
+interface RuleChoice { preset: number; custom: Rule; length: 'half' | 'east' }
+const defaultCustom: Rule = { name: '自分で設定', start: 25000, back: 30000, uma: [20, 10, -10, -20] };
+const loadJson = <T,>(k: string, d: T): T => { try { return { ...d, ...JSON.parse(localStorage.getItem(k) ?? '{}') }; } catch { return d; } };
 
 export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome: () => void }) {
   const [tiles, setTiles] = React.useState<string[]>([]);
   const [dora, setDora] = React.useState<string | null>(null);
   const [pickDora, setPickDora] = React.useState(false);
-  const [bakaze, setBakaze] = React.useState('E');
-  const [jikaze, setJikaze] = React.useState(1);
+  const [setup, setSetupState] = React.useState<Setup>(() => loadJson(SETUP_KEY, { bakaze: 'E', kyoku: 1, jikaze: 1, honba: 0, kyotaku: 0, scores: [25000, 25000, 25000, 25000] }));
+  const [rc, setRcState] = React.useState<RuleChoice>(() => loadJson(RULE_KEY, { preset: 2, custom: defaultCustom, length: 'half' as const }));
+  const setSetup = (p: Partial<Setup>) => { setSetupState(o => { const n = { ...o, ...p }; localStorage.setItem(SETUP_KEY, JSON.stringify(n)); return n; }); clearResult(); };
+  const setRc = (p: Partial<RuleChoice>) => setRcState(o => { const n = { ...o, ...p }; localStorage.setItem(RULE_KEY, JSON.stringify(n)); return n; });
+  const rule = rc.preset < RULES.length ? RULES[rc.preset] : rc.custom;
   const [text, setText] = React.useState('');
   const [textErr, setTextErr] = React.useState<string | null>(null);
   const [result, setResult] = React.useState<StepAnalysisResult | null | 'loading'>(null);
-  const [asked, setAsked] = React.useState<{ events: MjaiEvent[]; hand: string[]; seat: number } | null>(null);
+  const [asked, setAsked] = React.useState<{ events: MjaiEvent[]; hand: string[]; seat: number; setup: Setup } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const width = Math.min(document.documentElement.clientWidth, 560);
 
@@ -102,10 +123,11 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const ask = async () => {
     if (tiles.length !== 14 || !dora) return;
     const hand = sortTiles(tiles.slice(0, 13)), drawn = tiles[13];
-    const events = buildEvents(hand, drawn, dora, bakaze, jikaze);
-    setAsked({ events, hand: sortTiles(tiles), seat: jikaze }); setResult('loading'); setError(null);
+    const events = buildEvents(hand, drawn, dora, setup);
+    const seat = seatOf(setup);
+    setAsked({ events, hand: sortTiles(tiles), seat, setup }); setResult('loading'); setError(null);
     try {
-      await ai.open('nanikiru', jikaze, bot);
+      await ai.open('nanikiru', seat, bot);
       setResult(await ai.feed('nanikiru', events, true));
     } catch (e) { setResult(null); setError(String((e as Error)?.message ?? e)); }
   };
@@ -142,16 +164,6 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
       <p className="muted small nk-note">{tiles.length}/14枚　手牌の牌をタップすると外せます</p>
 
       <div className="nk-opts">
-        <label>場風
-          <select value={bakaze} onChange={e => { setBakaze(e.target.value); clearResult(); }}>
-            <option value="E">東場</option><option value="S">南場</option>
-          </select>
-        </label>
-        <label>自風
-          <select value={jikaze} onChange={e => { setJikaze(Number(e.target.value)); clearResult(); }}>
-            {WIND.map((w, i) => <option key={w} value={i}>{w}{i === 0 ? '（親）' : ''}</option>)}
-          </select>
-        </label>
         <button className={`nk-dora${pickDora ? ' on' : ''}`} onClick={() => setPickDora(v => !v)}>
           ドラ表示 {dora ? <Tile pai={dora} w={18} /> : <span className="muted">未選択</span>}
         </button>
@@ -172,6 +184,48 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
       </div>
       {textErr && <p className="error small">{textErr}</p>}
 
+      <details className="nk-sit" open>
+        <summary>点数状況</summary>
+        <div className="nk-grid">
+          <label>局
+            <select value={`${setup.bakaze}${setup.kyoku}`} onChange={e => setSetup({ bakaze: e.target.value[0], kyoku: Number(e.target.value[1]) })}>
+              {['E', 'S'].flatMap(b => [1, 2, 3, 4].map(k => <option key={`${b}${k}`} value={`${b}${k}`}>{b === 'E' ? '東' : '南'}{k}局</option>))}
+            </select>
+          </label>
+          <label>自風
+            <select value={setup.jikaze} onChange={e => setSetup({ jikaze: Number(e.target.value) })}>
+              {WIND.map((w, i) => <option key={w} value={i}>{w}{i === 0 ? '（親）' : ''}</option>)}
+            </select>
+          </label>
+          <label>本場<input type="number" min={0} max={20} value={setup.honba} onChange={e => setSetup({ honba: Math.max(0, Number(e.target.value) || 0) })} /></label>
+          <label>供託<input type="number" min={0} max={20} value={setup.kyotaku} onChange={e => setSetup({ kyotaku: Math.max(0, Number(e.target.value) || 0) })} /></label>
+          {['自分', '下家', '対面', '上家'].map((n, i) => (
+            <label key={n}>{n}<input type="number" step={100} value={setup.scores[i]} onChange={e => setSetup({ scores: setup.scores.map((v, j) => (j === i ? Number(e.target.value) || 0 : v)) })} /></label>
+          ))}
+        </div>
+        {(() => { const sum = setup.scores.reduce((a, b) => a + b, 0) + setup.kyotaku * 1000; const want = rule.start * 4; return sum !== want ? <p className="small nk-warn">合計が{sum.toLocaleString()}点です（{want.toLocaleString()}点になるはず）。このまま聞くこともできます。</p> : null; })()}
+        <div className="nk-grid">
+          <label className="wide">ルール
+            <select value={rc.preset} onChange={e => setRc({ preset: Number(e.target.value) })}>
+              {RULES.map((r, i) => <option key={i} value={i}>{r.name}</option>)}
+              <option value={RULES.length}>自分で設定</option>
+            </select>
+          </label>
+          <label className="wide">対局
+            <select value={rc.length} onChange={e => { setRc({ length: e.target.value as 'half' | 'east' }); clearResult(); }}>
+              <option value="half">半荘（南4局がオーラス）</option><option value="east">東風（東4局がオーラス）</option>
+            </select>
+          </label>
+          {rc.preset >= RULES.length && <>
+            <label>持ち点<input type="number" step={1000} value={rc.custom.start} onChange={e => setRc({ custom: { ...rc.custom, start: Number(e.target.value) || 0 } })} /></label>
+            <label>返し<input type="number" step={1000} value={rc.custom.back} onChange={e => setRc({ custom: { ...rc.custom, back: Number(e.target.value) || 0 } })} /></label>
+            {['1位', '2位', '3位', '4位'].map((n, i) => (
+              <label key={n}>ウマ{n}<input type="number" step={5} value={rc.custom.uma[i]} onChange={e => setRc({ custom: { ...rc.custom, uma: rc.custom.uma.map((v, j) => (j === i ? Number(e.target.value) || 0 : v)) as Rule['uma'] } })} /></label>
+            ))}
+          </>}
+        </div>
+      </details>
+
       <div className="nk-buttons">
         <button onClick={random}>ランダム</button>
         <button onClick={() => { setTiles([]); clearResult(); }}>全部消す</button>
@@ -182,9 +236,12 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
 
       {asked && result !== null && <HintPanel left={left} result={result} events={asked.events} seat={asked.seat} hand={asked.hand} onClose={clearResult} />}
       {asked && result && result !== 'loading' && (
+        <ValuePanel result={result} seat={asked.seat} setup={asked.setup} rule={rule} allLast={asked.setup.bakaze === (rc.length === 'half' ? 'S' : 'E') && asked.setup.kyoku === 4} />
+      )}
+      {asked && result && result !== 'loading' && (
         <p className="muted small nk-note">
-          {tileJa(dora ?? '')}表示・{bakaze === 'E' ? '東' : '南'}1局・{WIND[asked.seat]}家・1巡目・全員25,000点として聞いています。
-          {asked.seat > 0 ? `先に引く${asked.seat}人は、それぞれ字牌か老頭牌を1枚ツモ切りした扱いです。` : ''}
+          {tileJa(dora ?? '')}表示・{asked.setup.bakaze === 'E' ? '東' : '南'}{asked.setup.kyoku}局・{WIND[asked.setup.jikaze]}家・1巡目として聞いています。
+          {asked.setup.jikaze > 0 ? `先に引く${asked.setup.jikaze}人は、それぞれ字牌か老頭牌を1枚ツモ切りした扱いです。` : ''}
         </p>
       )}
     </div>

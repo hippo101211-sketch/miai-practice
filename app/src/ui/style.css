@@ -145,3 +145,12 @@ a { color: #9fd8ff; }
 .nk-text input { flex: 1; min-width: 0; font: inherit; font-size: 15px; padding: 7px 9px; border-radius: 8px; background: #0f2219; color: #fff; border: 1px solid #5d7a6b; }
 .nk-buttons { display: flex; gap: 8px; justify-content: center; margin: 8px 8px 12px; }
 .nk-buttons button:disabled { opacity: .45; }
+.nk-sit { margin: 6px 8px; background: #1b3a2e; border-radius: 10px; padding: 6px 10px; }
+.nk-sit summary { font-weight: 700; padding: 4px 0; }
+.nk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin: 6px 0; }
+.nk-grid label { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; }
+.nk-grid label.wide { grid-column: 1 / -1; }
+.nk-grid input, .nk-grid select { font: inherit; font-size: 14px; width: 6.5em; padding: 4px 6px; border-radius: 6px; background: #0f2219; color: #fff; border: 1px solid #5d7a6b; }
+.nk-grid label.wide select { width: auto; max-width: 75%; }
+.nk-warn { color: #ffd54a; margin: 2px 0; }
+.hint-table td.top { color: #0b6b3a; font-weight: 800; }
