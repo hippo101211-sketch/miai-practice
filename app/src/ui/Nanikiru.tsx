@@ -6,6 +6,7 @@ import { applyEvents, emptyTable } from '../game/table.ts';
 import { unseen, KINDS } from '../game/count.ts';
 import { kindOf, sortTiles, tileJa, WIND } from '../game/tiles.ts';
 import { Tile } from './Tile.tsx';
+import { HandRow, moveSlot, slotOf, sortSlots, type Slot } from './HandRow.tsx';
 import { HintPanel } from './HintPanel.tsx';
 import { PhotoButton, type PhotoTile } from './Photo.tsx';
 import { ValuePanel } from './ValuePanel.tsx';
@@ -55,13 +56,15 @@ export function buildEvents(hand: string[], drawn: string, dora: string, u: Setu
 }
 
 export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome: () => void }) {
-  const [tiles, setTiles] = React.useState<string[]>([]);
+  const [slots, setSlots] = React.useState<Slot[]>([]);
+  const tiles = slots.flatMap(s => (s.pai ? [s.pai] : []));
+  /** Every place is filled and the last one is the draw. */
+  const full = slots.length === 14 && tiles.length === 14;
   const [dora, setDora] = React.useState<string | null>(null);
   const [pickDora, setPickDora] = React.useState(false);
   const [doraRandom, setDoraRandom] = React.useState(false);
-  /** The hand tile waiting to be replaced (index in `tiles`), and the photo cut for each tile while the hand came from a photo. */
+  /** The chosen place in the hand: the next tile tapped below goes there. */
   const [sel, setSel] = React.useState<number | null>(null);
-  const [pics, setPics] = React.useState<{ pic: string; sure: boolean }[] | null>(null);
   /** The tile list is open while the hand is being made, and folded away once Miai has been asked. */
   const [edit, setEdit] = React.useState(true);
   const [note, setNote] = React.useState('');
@@ -76,44 +79,60 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const clearResult = () => { setResult(null); setAsked(null); setError(null); };
   const tap = (t: string) => {
     if (pickDora) { if (dora === t || canAdd(tiles, t)) { setDora(t); setDoraRandom(false); setPickDora(false); clearResult(); } return; }
-    if (sel !== null) { replace(t); return; }
-    if (tiles.length >= 14 || !canAdd(all, t)) return;
-    const next = [...tiles, t];
-    setTiles(next); setPics(pics ? [...pics, { pic: '', sure: true }] : null); clearResult();
-    // The fourteenth tile is the draw; the dora indicator comes next.
-    if (next.length === 14 && !dora) setPickDora(true);
+    const at = sel ?? slots.findIndex(s => !s.pai);
+    if (at >= 0) {
+      if (!canAdd(others, t)) return;
+      put(slots.map((s, j) => (j === at ? { ...s, pai: t, sure: true } : s)));
+      return;
+    }
+    if (slots.length >= 14 || !canAdd(all, t)) return;
+    put([...slots, slotOf(t)]);
   };
-  const undoOne = () => { if (tiles.length) { setTiles(tiles.slice(0, -1)); setPics(pics?.slice(0, tiles.length - 1) ?? null); setSel(null); clearResult(); } };
-  const remove = (i: number) => { setTiles(tiles.filter((_, j) => j !== i)); setPics(pics?.filter((_, j) => j !== i) ?? null); setSel(null); clearResult(); };
-  const others = sel === null ? all : [...tiles.filter((_, j) => j !== sel), ...(dora ? [dora] : [])];
-  const replace = (t: string) => {
-    if (sel === null || !canAdd(others, t)) return;
-    setTiles(tiles.map((x, j) => (j === sel ? t : x)));
-    setPics(pics?.map((x, j) => (j === sel ? { ...x, sure: true } : x)) ?? null);
+  /** A hand typed in from scratch is kept sorted; with photos, or once the player has moved a tile, every tile stays where it is. */
+  const free = React.useRef(false);
+  const put = (n: Slot[]) => {
+    const ready = n.every(s => s.pai);
+    setSlots(ready && !free.current && !n.some(s => s.pic) ? [...sortSlots(n.slice(0, 13)), ...n.slice(13)] : n);
     setSel(null); clearResult();
+    // The fourteenth tile is the draw; the dora indicator comes next.
+    if (ready && n.length === 14 && !dora) setPickDora(true);
   };
+  const remove = (i: number) => { setSlots(slots.map((s, j) => (j === i ? { ...s, pai: null } : s))); setSel(i); clearResult(); };
+  const undoOne = () => {
+    let i = slots.length - 1; while (i >= 0 && !slots[i].pai) i--;
+    if (i < 0) return;
+    if (slots[i].pic) { remove(i); return; }
+    setSlots(slots.slice(0, i)); setSel(null); clearResult();
+  };
+  const others = sel === null ? all : [...slots.flatMap((s, j) => (s.pai && j !== sel ? [s.pai] : [])), ...(dora ? [dora] : [])];
+  const tapHand = (i: number) => {
+    setPickDora(false); setEdit(true);
+    if (sel !== i) setSel(i); else if (slots[i].pai) remove(i); else setSel(null);
+  };
+  const slide = (from: number, to: number) => { if (from !== 13 && to !== 13) free.current = true; setSlots(moveSlot(slots, from, to)); setSel(null); clearResult(); };
   const fromPhoto = (read: PhotoTile[]) => {
-    const h: string[] = [], info: { pic: string; sure: boolean }[] = [];
+    const h: string[] = [], got: Slot[] = [];
     let twoReds = false;
     for (const t of read) {
       let pai = t.pai, sure = t.p >= 0.6;
       if (pai.endsWith('r') && h.includes(pai)) { pai = pai.slice(0, 2); twoReds = true; }
       if (count(h, pai) >= 4) sure = false;
-      h.push(pai); info.push({ pic: t.pic, sure });
+      h.push(pai); got.push(slotOf(pai, t.pic, sure));
     }
     // The dora is not read from the photo: put any tile there and let the player change it.
-    const free = KINDS.filter(k => count(h, k) < 4);
-    setTiles(h); setPics(info); setSel(null);
-    setDora(free[Math.floor(Math.random() * free.length)]); setDoraRandom(true); setPickDora(false); setEdit(false);
+    const spare = KINDS.filter(k => count(h, k) < 4);
+    free.current = false;
+    setSlots([...sortSlots(got.slice(0, 13)), ...got.slice(13)]); setSel(null);
+    setDora(spare[Math.floor(Math.random() * spare.length)]); setDoraRandom(true); setPickDora(false); setEdit(false);
     setNote(twoReds ? '赤5が2枚ありましたが、このアプリでは1枚までなので、もう1枚は普通の5にしました。' : '');
     clearResult();
   };
   const tooMany = tiles.find((t, i) => count(tiles.slice(0, i), t) >= 4);
-  const clearAll = () => { setTiles([]); setPics(null); setSel(null); setNote(''); setDora(null); setDoraRandom(false); setPickDora(false); setEdit(true); clearResult(); };
-  const random = () => { const d = randomDeal(); setTiles(d.hand); setPics(null); setSel(null); setNote(''); setDora(d.dora); setDoraRandom(false); clearResult(); };
+  const clearAll = () => { free.current = false; setSlots([]); setSel(null); setNote(''); setDora(null); setDoraRandom(false); setPickDora(false); setEdit(true); clearResult(); };
+  const random = () => { const d = randomDeal(); free.current = false; setSlots([...sortTiles(d.hand.slice(0, 13)), d.hand[13]].map(t => slotOf(t))); setSel(null); setNote(''); setDora(d.dora); setDoraRandom(false); clearResult(); };
 
   const ask = async () => {
-    if (tiles.length !== 14 || !dora || tooMany) return;
+    if (!full || !dora || tooMany) return;
     setSel(null); setPickDora(false); setEdit(false);
     const hand = sortTiles(tiles.slice(0, 13)), drawn = tiles[13];
     const events = buildEvents(hand, drawn, dora, setup);
@@ -134,8 +153,6 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const done = !!result && result !== 'loading';
   const pw = Math.floor((width - 30) / 10.9);
   const hw = Math.floor((width - 24) / 15);
-  const shown = tiles.length === 14 ? [...sortTiles(tiles.slice(0, 13)), tiles[13]] : sortTiles(tiles);
-  const indexOf = (t: string, nth: number) => { let c = -1; return tiles.findIndex((x, j) => !(tiles.length === 14 && j === 13) && x === t && ++c === nth); };
 
   return (
     <div className="game nanikiru" style={{ width }}>
@@ -144,30 +161,18 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         <b>何切る（簡易）</b>
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
-      <div className={`nk-hand${tiles.length ? ' stay' : ''}`}>
-        {shown.map((t, i) => {
-          const nth = shown.slice(0, i).filter(x => x === t).length;
-          const isDrawn = tiles.length === 14 && i === 13, at = isDrawn ? 13 : indexOf(t, nth);
-          return <React.Fragment key={`${i}${t}`}>
-            {isDrawn && <span className="gap" />}
-            <span className={`nk-one${pics && !pics[at]?.sure ? ' unsure' : ''}`}>
-              <Tile pai={t} w={hw} picked={sel === at} lift={sel === null && bestPai !== null && bestPai === t && (isDrawn ? best?.tsumogiri !== false : true)} onClick={() => { if (sel === at) remove(at); else { setSel(at); setPickDora(false); setEdit(true); } }} />
-              {pics && (pics[at]?.pic ? <img src={pics[at].pic} alt="写真の牌" style={{ width: hw }} onClick={() => { setSel(at); setPickDora(false); setEdit(true); }} /> : <span style={{ width: hw }} />)}
-            </span>
-          </React.Fragment>;
-        })}
-        {tiles.length < 14 && Array.from({ length: 14 - tiles.length }, (_, i) => <span key={`e${i}`} className="nk-slot" style={{ width: hw, height: Math.round(hw * 1.36) }} />)}
-      </div>
+      <HandRow slots={slots} w={hw} sel={sel} onTap={tapHand} onMove={slide}
+        lift={(t, drawn) => bestPai !== null && bestPai === t && (drawn ? best?.tsumogiri !== false : true)} />
 
       <div className="nk-opts">
         <button className={`nk-dora${pickDora ? ' on' : ''}`} onClick={() => { setPickDora(v => !v); setSel(null); setEdit(true); }}>
           ドラ表示 {dora ? <Tile pai={dora} w={18} /> : <span className="muted">未選択</span>}{doraRandom && <span className="nk-warn">ランダム・変更</span>}
         </button>
         <PhotoButton width={width} onRead={fromPhoto} />
-        {!done && tiles.length > 0 && <span className="muted small">{sel !== null ? '下から正しい牌を選ぶ（同じ牌をもう一度押すと外す）' : '手牌の牌をタップすると入れ替えられます'}</span>}
+        {!done && slots.length > 0 && <span className="muted small">{sel === null ? 'タップで入れ替え・横にスライドで移動（右端がツモ）' : slots[sel]?.pai ? '下から正しい牌を選ぶ（もう一度押すと消す）' : 'ここに入れる牌を下から選ぶ'}</span>}
       </div>
-      {!tiles.length && <p className="muted small nk-lead">手牌14枚とドラ表示牌を入れると、Miai が何を切るかと、その理由を出します。</p>}
-      {pics && !done && <p className="nk-note small">{pics.some(x => !x.sure) ? <span className="nk-warn">黄色の牌は自信がありません。下の写真と見比べてください。</span> : '牌の下が写真です。違っていたら、その牌をタップして直せます。'}</p>}
+      {!slots.length && <p className="muted small nk-lead">手牌14枚とドラ表示牌を入れると、Miai が何を切るかと、その理由を出します。</p>}
+      {slots.some(x => x.pic) && !done && <p className="nk-note small">{slots.some(x => x.pai && !x.sure) ? <span className="nk-warn">黄色の牌は自信がありません。下の写真と見比べてください。</span> : '牌の下が写真です。違っていたら、その牌をタップして直せます。'}</p>}
       {note && <p className="nk-note small nk-warn">{note}</p>}
       {tooMany && <p className="nk-note small nk-warn">{tileJa(tooMany)}が5枚以上あります。違う牌を直してください。</p>}
 
@@ -177,7 +182,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
           <div key={r} className="nk-row">
             {row.map(t => {
               const rest = t.endsWith('r') ? (all.includes(t) ? 0 : Math.min(1, 4 - count(all, t))) : 4 - count(all, t);
-              const off = !pickDora && (sel !== null ? !canAdd(others, t) : tiles.length >= 14 || !canAdd(all, t));
+              const off = !pickDora && (sel !== null ? !canAdd(others, t) : full || !canAdd(all, t));
               return (
                 <button key={t} type="button" className="nk-cell" disabled={off} onClick={() => tap(t)}>
                   <Tile pai={t} w={pw} />
@@ -212,11 +217,11 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
       <div className="nk-bar">
         <span className="msg">
           {result === 'loading' ? 'Miai が考えています…'
-            : sel !== null ? '正しい牌をタップ'
+            : sel !== null ? (slots[sel]?.pai ? '正しい牌をタップ' : '空いた場所に入れる牌をタップ')
             : tiles.length < 14 ? `手牌をタップ（あと${14 - tiles.length}枚・最後の1枚がツモ）`
             : !dora || pickDora ? 'ドラ表示牌をタップ' : done ? '牌をタップすると直して聞き直せます' : '準備できました'}
         </span>
-        {done ? <button className="primary" onClick={clearAll}>次の手牌へ</button> : <button className="primary" disabled={tiles.length !== 14 || !dora || !!tooMany || result === 'loading'} onClick={ask}>Miai に聞く</button>}
+        {done ? <button className="primary" onClick={clearAll}>次の手牌へ</button> : <button className="primary" disabled={!full || !dora || !!tooMany || result === 'loading'} onClick={ask}>Miai に聞く</button>}
       </div>
     </div>
   );

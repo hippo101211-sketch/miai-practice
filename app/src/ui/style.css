@@ -129,7 +129,7 @@ a { color: #9fd8ff; }
 /* 何切る */
 .nk-title { margin: 4px 12px 0; font-size: 20px; }
 .nk-lead { margin: 4px 12px 8px; }
-.nk-hand { display: flex; align-items: flex-end; gap: 1px; padding: 12px 8px 2px; min-height: 60px; justify-content: center; }
+.nk-hand { display: flex; align-items: flex-start; gap: 1px; padding: 12px 8px 2px; min-height: 60px; justify-content: center; }
 .nk-hand .gap { width: 6px; }
 .nk-slot { display: inline-block; border: 1px dashed #5d7a6b; border-radius: 3px; flex: none; }
 .nk-note { margin: 2px 12px; text-align: center; }
@@ -245,3 +245,8 @@ a { color: #9fd8ff; }
 .dt-rows.fold .dt-tiles { min-height: 0; }
 .nanikiru { overflow-anchor: none; }
 .nk-hand.stay { position: sticky; top: 0; z-index: 4; background: #12291f; padding-bottom: 6px; }
+.nk-one { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; position: relative; }
+.nk-one.drag { z-index: 2; opacity: .9; }
+.nk-one.into { box-shadow: 0 0 0 2px #39ff88; border-radius: 3px; }
+.nk-one .nk-slot.hole { border-color: #ffd54a; background: #0f2219; }
+.nk-one .nk-slot.hole.on { border-style: solid; box-shadow: 0 0 0 1px #ffd54a; }
