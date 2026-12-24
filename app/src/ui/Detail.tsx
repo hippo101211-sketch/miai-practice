@@ -83,6 +83,8 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
     catch (e) { setResult(null); setError(String((e as Error)?.message ?? e)); }
   };
 
+  // Folding the tile list must not leave the page scrolled past the hand: the answer opens with the hand still in view.
+  React.useLayoutEffect(() => { if (result === 'loading') window.scrollTo(0, 0); }, [result]);
   const tw = Math.floor((width - 24) / 15);
   const pw = Math.floor((width - 30) / 10.9);
   const selEntry = sel ? d.rivers[sel.rel][sel.i] : null;

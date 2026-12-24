@@ -129,6 +129,8 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const left = React.useMemo(() => (table ? unseen(table) : {}), [table]);
   const best = result && result !== 'loading' ? result.top_k[0]?.mjai : null;
   const bestPai = best && (best.type === 'dahai' || best.type === 'reach_dahai') ? (best.pai as string) : null;
+  // Folding the tile list must not leave the page scrolled past the hand: the answer opens with the hand still in view.
+  React.useLayoutEffect(() => { if (result === 'loading') window.scrollTo(0, 0); }, [result]);
   const done = !!result && result !== 'loading';
   const pw = Math.floor((width - 30) / 10.9);
   const hw = Math.floor((width - 24) / 15);
@@ -142,11 +144,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         <b>何切る（簡易）</b>
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
-      {!tiles.length && <p className="muted small nk-lead">手牌14枚とドラ表示牌を入れると、Miai が何を切るかと、その理由を出します。</p>}
-
-      <PhotoButton width={width} onRead={fromPhoto} />
-
-      <div className="nk-hand">
+      <div className={`nk-hand${tiles.length ? ' stay' : ''}`}>
         {shown.map((t, i) => {
           const nth = shown.slice(0, i).filter(x => x === t).length;
           const isDrawn = tiles.length === 14 && i === 13, at = isDrawn ? 13 : indexOf(t, nth);
@@ -163,10 +161,12 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
 
       <div className="nk-opts">
         <button className={`nk-dora${pickDora ? ' on' : ''}`} onClick={() => { setPickDora(v => !v); setSel(null); setEdit(true); }}>
-          ドラ表示 {dora ? <Tile pai={dora} w={18} /> : <span className="muted">未選択</span>}{doraRandom && <span className="nk-warn">ランダム・押して変更</span>}
+          ドラ表示 {dora ? <Tile pai={dora} w={18} /> : <span className="muted">未選択</span>}{doraRandom && <span className="nk-warn">ランダム・変更</span>}
         </button>
+        <PhotoButton width={width} onRead={fromPhoto} />
         {!done && tiles.length > 0 && <span className="muted small">{sel !== null ? '下から正しい牌を選ぶ（同じ牌をもう一度押すと外す）' : '手牌の牌をタップすると入れ替えられます'}</span>}
       </div>
+      {!tiles.length && <p className="muted small nk-lead">手牌14枚とドラ表示牌を入れると、Miai が何を切るかと、その理由を出します。</p>}
       {pics && !done && <p className="nk-note small">{pics.some(x => !x.sure) ? <span className="nk-warn">黄色の牌は自信がありません。下の写真と見比べてください。</span> : '牌の下が写真です。違っていたら、その牌をタップして直せます。'}</p>}
       {note && <p className="nk-note small nk-warn">{note}</p>}
       {tooMany && <p className="nk-note small nk-warn">{tileJa(tooMany)}が5枚以上あります。違う牌を直してください。</p>}

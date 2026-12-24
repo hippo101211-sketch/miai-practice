@@ -77,9 +77,9 @@ export function PhotoButton({ width, onRead }: { width: number; onRead: (t: Phot
   };
   const m = quad && unitToQuad(quad), unit = src ? src.px.width / width : 1;
   return (
-    <div className="ph">
+    <div className={`ph${src ? ' open' : ''}`}>
       <input ref={input} type="file" accept="image/*" hidden onChange={e => void pick(e.target.files?.[0])} />
-      {!src && <button className="ph-open" disabled={!!busy} onClick={() => input.current?.click()}>{busy || '写真から手牌を入れる'}</button>}
+      {!src && <button className="ph-open" disabled={!!busy} onClick={() => input.current?.click()}>{busy || '写真から入れる'}</button>}
       {src && quad && m && (
         <div className="ph-box">
           <p className="small">緑の枠を手牌にぴったり合わせてください。四隅の丸を動かせます。</p>
