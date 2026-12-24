@@ -60,7 +60,7 @@ export function App() {
       {screen === 'loading' && <p className="loading">{progress || '準備中…'}<br /><span className="small">初回だけ約52MBをダウンロードします（Wi-Fi 推奨）。2回目からは端末に保存されたものを使います。</span></p>}
       <div className="modes">
         <button className="mode main" disabled={screen === 'loading'} onClick={() => start('game')}><b>対局する</b><small>Miai 3人と打つ。ヒントで最善手と理由を見られる</small></button>
-        <button className="mode" disabled={screen === 'loading'} onClick={() => start('nanikiru')}><b>何切る（簡易）</b><small>手牌14枚とドラだけで、すぐ聞く</small></button>
+        <button className="mode" disabled={screen === 'loading'} onClick={() => start('nanikiru')}><b>何切る（簡易）</b><small>手牌14枚とドラだけで、すぐ聞く。写真からも入る</small></button>
         <button className="mode" disabled={screen === 'loading'} onClick={() => start('detail')}><b>何切る（詳細）</b><small>捨て牌・鳴き・リーチ・点数まで入れて聞く</small></button>
       </div>
       <div className="opts">

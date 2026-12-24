@@ -220,3 +220,18 @@ a { color: #9fd8ff; }
 .toggles .tg { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 3px 2px; line-height: 1.15; }
 .toggles .tg small { font-size: 10px; color: inherit; opacity: .8; }
 .toggles .tg b { font-size: 12.5px; }
+
+/* hand from a photo */
+.ph { margin: 0 8px 4px; text-align: center; }
+.ph-open { width: 100%; padding: 10px; font-size: 15px; }
+.ph-box { background: #1b3a2e; border-radius: 10px; padding: 8px; }
+.ph-box p { margin: 2px 0 6px; }
+.ph-box svg { display: block; width: 100%; max-height: 70vh; border-radius: 6px; touch-action: pan-y; }
+.ph-dot { cursor: grab; touch-action: none; }
+.ph-strip { position: relative; margin-top: 8px; line-height: 0; }
+.ph-strip img { width: 100%; height: auto; }
+.ph-strip i { position: absolute; top: 0; bottom: 0; width: 1px; background: #39ff88; }
+.ph .nk-buttons button.on { border-color: #ffd54a; box-shadow: 0 0 0 1px #ffd54a; }
+.nk-one { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; }
+.nk-one > img { border-radius: 2px; }
+.nk-one.unsure .tile, .nk-one.unsure > img { outline: 2px solid #ffc400; }
