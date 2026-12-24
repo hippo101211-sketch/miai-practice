@@ -66,16 +66,17 @@ export function HintPanel({ result, events, seat, hand, left, bot, east, ai, don
       <div className="hint-head"><b>Miai のおすすめ：{ex.pick.label}</b><button onClick={onClose}>×</button></div>
       {follow && <p className="hint-follow">鳴いた後に切る牌：<b>{tileJa(follow.pai)}</b>（{pct(follow.prob)}）</p>}
       <Source kind="miai" note="AI がそのまま出した予測" />
-      <table className="hint-table">
-        <thead><tr><th>候補</th><th>選択率</th><th>見込み</th><th>和了率<small>（満貫+）</small></th><th>放銃率</th></tr></thead>
+      <table className="hint-table main">
+        <thead><tr><th>候補</th><th>選択率</th><th>見込み</th><th>和了率<small>（満貫+）</small></th><th>放銃率</th><th className="cnt-col">手<small>（アプリ計算）</small></th></tr></thead>
         <tbody>
           {lines.map((l, i) => (
             <tr key={i} className={[i === 0 ? 'best' : '', i === sel ? 'sel' : '', lines.length > 1 ? 'tap' : ''].join(' ')} onClick={() => setSel(i)}>
-              <td>{l.label}</td>
-              <td><span className="pv">{pct(l.p)}</span><span className="bar" style={{ width: Math.max(2, l.p * 30) }} /></td>
+              <td>{l.label.replace(' 切り', '').replace('（スルー）', '')}</td>
+              <td><span className="pv">{pct(l.p)}</span><span className="bar" style={{ width: Math.max(2, l.p * 16) }} /></td>
               <td>{l.pt === null ? '—' : i === 0 ? signed(l.pt) : `▲${Math.abs(l.worth ?? 0).toFixed(1)}`}</td>
               <td>{pct(l.win)}{l.mangan !== null ? <small className="mg">（{pct(l.mangan)}）</small> : null}</td>
               <td>{risk(l.dealIn)}</td>
+              <td className="cnt-col">{shantenText(l.shanten)}{l.ukeire !== null && l.shanten !== null && l.shanten >= 0 ? ` ${l.ukeire}枚` : null}</td>
             </tr>
           ))}
         </tbody>
@@ -86,7 +87,7 @@ export function HintPanel({ result, events, seat, hand, left, bot, east, ai, don
         <b>{shantenText(shown.shanten)}{lv ? `・${lv.shanten === 0 ? '待ち' : '有効牌'} ${lv.ukeire}枚` : ''}</b>
         {accept.map(k => <span key={k} className="cnt"><Tile pai={k} w={18} />{left[k]}</span>)}
       </div>
-      {lines.length > 1 && <p className="muted small hint-tip">表の行をタップすると、その候補の枚数に変わります。</p>}
+      {lines.length > 1 && <p className="muted small hint-tip">表の行をタップすると、その候補の牌の種類に変わります。</p>}
       <details className="hint-more">
         <summary>Miai の数字をもっと見る</summary>
         <Source kind="miai" note="AI がそのまま出した予測" />
