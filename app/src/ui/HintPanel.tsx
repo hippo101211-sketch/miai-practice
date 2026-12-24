@@ -67,11 +67,11 @@ export function HintPanel({ result, events, seat, hand, left, bot, east, ai, don
       {follow && <p className="hint-follow">鳴いた後に切る牌：<b>{tileJa(follow.pai)}</b>（{pct(follow.prob)}）</p>}
       <Source kind="miai" note="AI がそのまま出した予測" />
       <table className="hint-table main">
-        <thead><tr><th>候補</th><th>選択率</th><th>見込み</th><th>和了率<small>（満貫+）</small></th><th>放銃率</th><th className="cnt-col">手<small>（アプリ計算）</small></th></tr></thead>
+        <thead><tr><th>候補</th><th>選択率</th><th>見込み</th><th>和了率<small>（満貫+）</small></th><th>放銃率</th><th className="cnt-col">手</th></tr></thead>
         <tbody>
           {lines.map((l, i) => (
             <tr key={i} className={[i === 0 ? 'best' : '', i === sel ? 'sel' : '', lines.length > 1 ? 'tap' : ''].join(' ')} onClick={() => setSel(i)}>
-              <td>{l.label.replace(' 切り', '').replace('（スルー）', '')}</td>
+              <td>{l.label.replace(' 切り', '').replace('（スルー）', '').replace('（', ' ').replace('）', '')}</td>
               <td><span className="pv">{pct(l.p)}</span><span className="bar" style={{ width: Math.max(2, l.p * 16) }} /></td>
               <td>{l.pt === null ? '—' : i === 0 ? signed(l.pt) : `▲${Math.abs(l.worth ?? 0).toFixed(1)}`}</td>
               <td>{pct(l.win)}{l.mangan !== null ? <small className="mg">（{pct(l.mangan)}）</small> : null}</td>

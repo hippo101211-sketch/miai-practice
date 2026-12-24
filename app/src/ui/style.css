@@ -265,11 +265,10 @@ a { color: #9fd8ff; }
 .dt-kan { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; color: #ffd54a; }
 .nk-buttons { flex-wrap: wrap; }
 .hint-more .ends small { display: block; }
-.hint-table.main th small { display: block; margin-left: -4px; }
+.hint-table.main th small { margin-left: -3px; letter-spacing: -.5px; }
 .hint-table.main td:first-child { min-width: 2.6em; }
 .hint-table.main td small { margin-left: -2px; }
 .hint-table.main .pv { min-width: 2.4em; }
 .hint-table.main .bar { margin-left: 1px; }
 .hint-table.main .cnt-col { background: #e2ecf3; color: #234a66; white-space: nowrap; padding-left: 5px; }
 .hint-table.main tr.best .cnt-col { background: #cfe0ec; }
-.hint-table.main .cnt-col small { color: #234a66; }
