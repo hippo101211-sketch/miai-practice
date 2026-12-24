@@ -1,13 +1,14 @@
 // What-to-discard practice: the player sets up a hand, Miai picks the discard and the hint panel explains it.
 import React from 'react';
-import type { AiClient } from '../ai/client.ts';
-import type { MjaiEvent, StepAnalysisResult } from '../ai/protocol.ts';
+import { ALL, type AiClient } from '../ai/client.ts';
+import type { Answer, MjaiEvent } from '../ai/protocol.ts';
 import { applyEvents, emptyTable } from '../game/table.ts';
 import { unseen, KINDS } from '../game/count.ts';
 import { kindOf, sortTiles, tileJa, WIND } from '../game/tiles.ts';
 import { Tile } from './Tile.tsx';
 import { HandRow, moveSlot, slotOf, sortSlots, type Slot } from './HandRow.tsx';
 import { HintPanel } from './HintPanel.tsx';
+import { firstChoice } from '../hint/explain.ts';
 import { PhotoButton, type PhotoTile } from './Photo.tsx';
 import { SituationFields, useSituation, seatOf, scoresBySeat, type Setup } from './Situation.tsx';
 
@@ -69,7 +70,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const [note, setNote] = React.useState('');
   const sit = useSituation(() => clearResult());
   const { setup } = sit;
-  const [result, setResult] = React.useState<StepAnalysisResult | null | 'loading'>(null);
+  const [result, setResult] = React.useState<Answer | null | 'loading'>(null);
   const [asked, setAsked] = React.useState<{ events: MjaiEvent[]; hand: string[]; seat: number; setup: Setup } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const width = Math.min(document.documentElement.clientWidth, 560);
@@ -138,15 +139,14 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
     const seat = seatOf(setup);
     setAsked({ events, hand: sortTiles(tiles), seat, setup }); setResult('loading'); setError(null);
     try {
-      await ai.open('nanikiru', seat, bot);
-      setResult(await ai.feed('nanikiru', events, true));
+      await ai.open('nanikiru', seat, bot, setup.east, ALL);
+      setResult(await ai.ask('nanikiru', events, () => {}));
     } catch (e) { setResult(null); setError(String((e as Error)?.message ?? e)); }
   };
 
   const table = React.useMemo(() => (asked ? applyEvents(emptyTable(asked.seat), asked.events) : null), [asked]);
   const left = React.useMemo(() => (table ? unseen(table) : {}), [table]);
-  const best = result && result !== 'loading' ? result.top_k[0]?.mjai : null;
-  const bestPai = best && (best.type === 'dahai' || best.type === 'reach_dahai') ? (best.pai as string) : null;
+  const bestPai = React.useMemo(() => (result && result !== 'loading' ? firstChoice(result, bot)?.pai ?? null : null), [result]);
   // Folding the tile list must not leave the page scrolled past the hand: the answer opens with the hand still in view.
   React.useLayoutEffect(() => { if (result === 'loading') window.scrollTo(0, 0); }, [result]);
   const done = !!result && result !== 'loading';
@@ -161,7 +161,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
       <HandRow slots={slots} w={hw} sel={sel} onTap={tapHand} onMove={slide}
-        lift={(t, drawn) => bestPai !== null && bestPai === t && (drawn ? best?.tsumogiri !== false : true)} />
+        lift={t => bestPai === t} />
 
       <div className="nk-opts">
         <button className={`nk-dora${pickDora ? ' on' : ''}`} onClick={() => { setPickDora(v => !v); setSel(null); setEdit(true); }}>
@@ -201,10 +201,10 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
       </>}
       {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
 
-      {asked && result !== null && <HintPanel left={left} result={result} events={asked.events} seat={asked.seat} hand={asked.hand} onClose={() => { clearResult(); setEdit(true); }} />}
+      {asked && result !== null && <HintPanel left={left} result={result} events={asked.events} seat={asked.seat} hand={asked.hand} bot={bot} east={asked.setup.east} ai={ai} onClose={() => { clearResult(); setEdit(true); }} />}
       {asked && result && result !== 'loading' && (
         <p className="muted small nk-note">
-          {tileJa(dora ?? '')}表示・{asked.setup.bakaze === 'E' ? '東' : '南'}{asked.setup.kyoku}局・{WIND[asked.setup.jikaze]}家・1巡目として聞いています。
+          {tileJa(dora ?? '')}表示・{WIND['ESW'.indexOf(asked.setup.bakaze)]}{asked.setup.kyoku}局・{WIND[asked.setup.jikaze]}家・1巡目として聞いています。
           {asked.setup.jikaze > 0 ? `先に引く${asked.setup.jikaze}人は、それぞれ字牌か老頭牌を1枚ツモ切りした扱いです。` : ''}
         </p>
       )}

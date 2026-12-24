@@ -1,4 +1,4 @@
-import type { AiRequest, AiResponse, MjaiEvent, StepAnalysisResult } from './protocol.ts';
+import type { Answer, AiRequest, AiResponse, MjaiEvent, StepAnalysisResult } from './protocol.ts';
 
 class AiWorker {
   private worker = new Worker(new URL('./aiWorker.ts', import.meta.url), { type: 'module' });
@@ -23,6 +23,9 @@ class AiWorker {
   }
   terminate() { this.worker.terminate(); }
 }
+
+/** Every option of a decision, not only the likeliest: the expected points are worked out over all of them. */
+export const ALL = 80;
 
 /** A pool of Miai workers, each holding the model once; sessions are spread across them. */
 export class AiClient {
@@ -51,16 +54,29 @@ export class AiClient {
     this.backend = r.backend;
     return `${r.backend} x${this.workers.length}`;
   }
-  async open(key: string, seat: number, bot: string, topK = 8) {
+  async open(key: string, seat: number, bot: string, east = false, topK = 8) {
     const old = this.owner.get(key);
     if (old) { await old.send({ kind: 'close', key }); old.load--; }
     const w = this.workers.reduce((a, b) => (b.load < a.load ? b : a));
     w.load++;
     this.owner.set(key, w);
-    return w.send<null>({ kind: 'open', key, seat, bot, topK });
+    return w.send<null>({ kind: 'open', key, seat, bot, topK, east });
   }
   private w(key: string) { const w = this.owner.get(key); if (!w) throw new Error(`no session ${key}`); return w; }
   feed(key: string, events: MjaiEvent[], withOutcome = false) { return this.w(key).send<StepAnalysisResult>({ kind: 'feed', key, events, withOutcome }); }
+  /** The full answer at a decision. A session asked this way must be opened with every option (ALL). */
+  async ask(key: string, events: MjaiEvent[], progress?: (done: number) => void): Promise<Answer> {
+    // A whole hand written down at once: only its last event needs the full figures, and the way there can be shown.
+    let rest = events;
+    if (progress) for (; rest.length > 1; rest = rest.slice(8)) { if (rest.length <= 9) { await this.feed(key, rest.slice(0, -1)); rest = rest.slice(-1); break; } await this.feed(key, rest.slice(0, 8)); progress(1 - (rest.length - 8) / events.length); }
+    const r: Answer = await this.feed(key, rest, true);
+    const best = r.top_k[0]?.mjai;
+    if (best?.type === 'chi' || best?.type === 'pon') {
+      const next = (await this.probe(key, [best])).top_k.find(c => c.mjai?.type === 'dahai');
+      r.follow = next ? { pai: next.mjai!.pai as string, prob: next.prob } : null;
+    }
+    return r;
+  }
   probe(key: string, events: MjaiEvent[]) { return this.w(key).send<StepAnalysisResult>({ kind: 'probe', key, events }); }
   reset(key: string) { return this.w(key).send<null>({ kind: 'reset', key }); }
   async closeAll() { for (const [key, w] of this.owner) { await w.send({ kind: 'close', key }); w.load--; } this.owner.clear(); }

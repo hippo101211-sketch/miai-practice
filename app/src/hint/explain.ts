@@ -23,19 +23,53 @@ interface HeldTile { pai: string; seats: number[][] }
 const REWARD_UNIT = 100;
 const TILE_ROWS = ['1m','2m','3m','4m','5m','6m','7m','8m','9m','1p','2p','3p','4p','5p','6p','7p','8p','9p','1s','2s','3s','4s','5s','6s','7s','8s','9s','E','S','W','N','P','F','C','5mr','5pr','5sr'];
 
+/** What each style plays for: the finish bonuses in pt for places 1 to 4 (on top of the score difference from 25,000 in
+ *  ten thousands), and the pt one unit of Miai's own value is worth. From Mikiri's bot catalogue and its scoring rule. */
+export const STYLES: Record<string, { name: string; places: number[]; unit: number }> = {
+  A: { name: 'トップ狙い', places: [45, 0, -15, -30], unit: 12500 * 16 / 15000 },
+  B: { name: 'バランス', places: [45, 15, -15, -45], unit: 12500 * 19 / 15000 },
+  C: { name: 'ラス回避', places: [30, 15, 0, -45], unit: 12500 * 16 / 15000 },
+};
+const VALUE_RANGE = [-6, 9];
+
+/** What Miai expects of the whole game after each option, in the style's pt: its value of the position, moved by how much
+ *  more or less than its average choice it likes the option. The same rule as Miai's own viewer. */
+function expectedPt(r: StepAnalysisResult, bot: string): (number | null)[] {
+  const style = STYLES[bot];
+  // The policy must be whole: with options missing the average choice cannot be told.
+  const whole = r.top_k.reduce((a, c) => a + c.prob, 0) > 0.999;
+  if (!style || !r.value_probs?.length || !whole) return r.top_k.map(() => null);
+  const n = r.value_probs.length, [lo, hi] = VALUE_RANGE;
+  const value = r.value_probs.reduce((a, p, i) => a + p * (lo + (hi - lo) * i / (n - 1)), 0);
+  const top = Math.max(...r.top_k.map(c => c.logit));
+  const norm = Math.log(r.top_k.reduce((a, c) => a + Math.exp(c.logit - top), 0));
+  const logp = r.top_k.map(c => c.logit - top - norm);
+  const mean = logp.reduce((a, x) => a + Math.exp(x) * x, 0);
+  return logp.map(x => (value + r.temperature! * (x - mean)) * style.unit);
+}
+
 /** Miai's answer at a decision as the explanation reads it: options (a riichi folded into one option with its discards) and deal-in per tile. */
-export function fromMiai(r: StepAnalysisResult): { decision: ReviewDecision; tiles: HeldTile[] } | null {
+export function fromMiai(r: StepAnalysisResult, bot = ''): { decision: ReviewDecision; tiles: HeldTile[] } | null {
   if (!r.top_k.length) return null;
   const scale = (o: number[] | undefined) => (o ?? []).map(x => x * 10000);
+  const pt = expectedPt(r, bot);
   const options: ReviewOption[] = [];
   const reach: ReviewOption[] = [];
-  for (const c of r.top_k) {
+  r.top_k.forEach((c, i) => {
     const m = (c.mjai ?? { type: 'none' }) as MjaiEvent;
-    if (m.type === 'reach_dahai') reach.push({ event: { type: 'dahai', actor: m.actor, pai: m.pai }, p: c.prob, classes: scale(c.outcome), reward: null });
-    else options.push({ event: m, p: c.prob, classes: scale(c.outcome), reward: null });
-  }
+    const o = { p: c.prob, classes: scale(c.outcome), reward: pt[i] === null ? null : pt[i]! * REWARD_UNIT };
+    if (m.type === 'reach_dahai') { reach.push({ event: { type: 'dahai', actor: m.actor, pai: m.pai }, ...o }); return; }
+    // A tile held and also drawn is one choice to the player: its chances add up.
+    const same = m.type === 'dahai' ? options.find(x => x.event.type === 'dahai' && x.event.pai === m.pai) : undefined;
+    if (!same) { options.push({ event: m, ...o }); return; }
+    const w = same.p + o.p > 0 ? o.p / (same.p + o.p) : 0;
+    same.classes = same.classes.map((x, k) => x * (1 - w) + (o.classes[k] ?? 0) * w);
+    if (same.reward !== null && o.reward !== null) same.reward = same.reward * (1 - w) + o.reward * w;
+    same.p += o.p;
+  });
   reach.sort((a, b) => b.p - a.p);
-  if (reach.length) options.push({ event: { type: 'reach', actor: reach[0].event.actor }, p: reach.reduce((a, o) => a + o.p, 0), classes: reach[0].classes, reward: null });
+  if (reach.length) options.push({ event: { type: 'reach', actor: reach[0].event.actor }, p: reach.reduce((a, o) => a + o.p, 0), classes: reach[0].classes, reward: reach[0].reward });
+  options.sort((a, b) => b.p - a.p);
   const tiles: HeldTile[] = [];
   const td = r.tile_danger;
   if (td) {
@@ -369,6 +403,8 @@ export interface OptionLine {
   p: number;
   /** Expected game worth against Miai's pick, in the game end's points; null for the pick itself. */
   worth: number | null;
+  /** Miai's expected final points of the game after this choice, on its style's scale. */
+  pt: number | null;
   win: number | null;
   /** Miai's average points when this choice wins, and its chance of mangan or more given a win. */
   winPoints: number | null;
@@ -516,6 +552,7 @@ function lineOf(o: ReviewOption, pick: ReviewOption, decision: ReviewDecision, t
     type,
     p: o.p,
     worth: o === pick || o.reward === null || pick.reward === null ? null : (o.reward - pick.reward) / REWARD_UNIT,
+    pt: o.reward === null ? null : o.reward / REWARD_UNIT,
     ...figures,
     dealIn: dealInOf(discardPai, tiles),
     dealInPoints: dealInPointsOf(discardPai, tiles),
@@ -561,6 +598,8 @@ export interface Explanation {
   context: string;
   /** How close the call is: Miai's own preference. */
   closeness: string;
+  /** Each held tile's chance of dealing in now, to 下家, 対面 and 上家: Miai's own figures. */
+  danger: { pai: string; seats: number[]; total: number }[];
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
@@ -720,12 +759,14 @@ function lastTwoText(table: Table): string | null {
   return `ラス前で${gaps}。残り2局なので、この局の収支より、オーラスを迎える時の着順を重く見る局面。`;
 }
 
-export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[], seat: number, hand: string[]): Explanation | null {
+export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[], seat: number, hand: string[], bot = '', east = false): Explanation | null {
   memo = new Map();
-  const at = fromMiai(result);
+  const at = fromMiai(result, bot);
   if (at === null) return null;
   const { decision, tiles } = at;
   const table = readTable(events, seat, hand);
+  // An east-only game ends with East 4.
+  if (east && !table.allLast) { const w = events.find(e => e.type === 'start_kyoku'); if (w?.bakaze === 'E') { table.allLast = w.kyoku === 4; table.lastTwo = w.kyoku === 3; } }
   const options = distinct([...decision.options].sort((a, b) => b.p - a.p));
   const pickOption = options[0];
   const lines = options.slice(0, 6).map(o => lineOf(o, pickOption, decision, tiles, table));
@@ -1121,5 +1162,18 @@ export function explain(result: StepAnalysisResult, events: readonly MjaiEvent[]
     const at = Math.min(2, rest.length);
     reasons.splice(0, reasons.length, ...rest.slice(0, at), ...situation, ...own, ...rest.slice(at));
   }
-  return { stance, headline, pick, others, reasons: reasons.slice(0, 7), now, context, closeness };
+  const danger = tiles.filter(t => hand.includes(t.pai)).map(t => {
+    const seats = t.seats.map(s => s.reduce((a, b) => a + b, 0) / UNIT);
+    return { pai: t.pai, seats, total: seats.reduce((a, b) => a + b, 0) };
+  }).sort((a, b) => a.total - b.total);
+  return { stance, headline, pick, others, reasons: reasons.slice(0, 7), now, context, closeness, danger };
+}
+
+/** Miai's first choice without the explanation: its label, how often, the expected pt, and the tile it cuts. */
+export function firstChoice(result: StepAnalysisResult, bot: string): { label: string; p: number; pt: number | null; pai: string | null } | null {
+  const at = fromMiai(result, bot);
+  if (!at) return null;
+  const o = at.decision.options[0], first = at.decision.speculative_discards;
+  return { label: optionLabel(o, first), p: o.p, pt: o.reward === null ? null : o.reward / REWARD_UNIT,
+    pai: o.event.type === 'dahai' ? o.event.pai! : o.event.type === 'reach' ? first[0].event.pai! : null };
 }

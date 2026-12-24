@@ -1,8 +1,8 @@
 // Game loop: RiichiEnv engine + Miai opponents. The human seat answers through `onDecision`.
 import initEngine, { Game } from '../engine/mahjong_engine.js';
 import engineUrl from '../engine/mahjong_engine_bg.wasm?url';
-import { AiClient } from '../ai/client.ts';
-import type { MjaiEvent, StepAnalysisResult } from '../ai/protocol.ts';
+import { AiClient, ALL } from '../ai/client.ts';
+import type { Answer, MjaiEvent, StepAnalysisResult } from '../ai/protocol.ts';
 import { ronTile } from './dora.ts';
 import { applyEvents, emptyTable } from './table.ts';
 
@@ -57,7 +57,7 @@ export class Driver {
   game: Game | null = null;
   stopped = false;
   hintEvents: MjaiEvent[] = [];
-  hintLast: StepAnalysisResult | null = null;
+  hintLast: Answer | null = null;
   private hintPending: MjaiEvent[] = [];
   private hintChain: Promise<unknown> = Promise.resolve();
   constructor(readonly ai: AiClient, readonly hooks: DriverHooks) {}
@@ -67,7 +67,7 @@ export class Driver {
     const g = (this.game = new Game(o.seed, o.half));
     const seats = [0, 1, 2, 3];
     const name = (s: number) => (s === o.human ? 'hint' : `ai${s}`);
-    for (const s of seats) await this.ai.open(name(s), s, o.bot);
+    for (const s of seats) await this.ai.open(name(s), s, o.bot, !o.half, s === o.human ? ALL : 8);
     // Each opponent's session is fed as soon as it sees new events; its answer is awaited only when it must act.
     const thinking: (Promise<StepAnalysisResult | null> | null)[] = [null, null, null, null];
     const chain: Promise<unknown>[] = seats.map(() => Promise.resolve());
@@ -131,9 +131,9 @@ export class Driver {
   }
 
   /** Miai's view of the human's current decision (feeds what the hint session has not seen yet). */
-  hint(): Promise<StepAnalysisResult | null> {
+  hint(): Promise<Answer | null> {
     const p = this.hintChain.then(async () => {
-      if (this.hintPending.length) { const ev = this.hintPending; this.hintPending = []; this.hintLast = await this.ai.feed('hint', ev, true); }
+      if (this.hintPending.length) { const ev = this.hintPending; this.hintPending = []; this.hintLast = await this.ai.ask('hint', ev); }
       return this.hintLast;
     });
     this.hintChain = p.catch(() => null);

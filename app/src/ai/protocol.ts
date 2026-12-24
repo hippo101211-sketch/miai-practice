@@ -1,9 +1,11 @@
 import type { MjaiEvent, StepAnalysisResult } from '../mikiri/worker_protocol.ts';
 export type { MjaiEvent, StepAnalysisResult };
+/** Miai's answer; when it would chi or pon, also what it would cut next. */
+export type Answer = StepAnalysisResult & { follow?: { pai: string; prob: number } | null };
 
 export type AiRequest =
   | { kind: 'init'; modelUrl: string; wasmUrl: string; wgslUrl: string; backend: 'auto' | 'wasm' }
-  | { kind: 'open'; key: string; seat: number; bot: string; topK: number }
+  | { kind: 'open'; key: string; seat: number; bot: string; topK: number; east: boolean }
   | { kind: 'feed'; key: string; events: MjaiEvent[]; withOutcome?: boolean }
   | { kind: 'probe'; key: string; events: MjaiEvent[] }
   | { kind: 'reset'; key: string }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AiClient } from '../ai/client.ts';
-import type { StepAnalysisResult } from '../ai/protocol.ts';
+import type { Answer } from '../ai/protocol.ts';
 import { Driver, type Action, type Reveal } from '../game/driver.ts';
 import { applyEvents, emptyTable, type TableState } from '../game/table.ts';
 import { kindOf, sortTiles, tileJa } from '../game/tiles.ts';
@@ -67,7 +67,7 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
   const [end, setEnd] = React.useState<number[] | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [hintOpen, setHintOpen] = React.useState(settings.autoHint);
-  const [hint, setHint] = React.useState<StepAnalysisResult | null | 'loading'>(null);
+  const [hint, setHint] = React.useState<Answer | null | 'loading'>(null);
   const [calls, setCalls] = React.useState<Call[]>([]);
   // With the double-tap setting, the first tap only picks the tile; a second tap on it discards.
   const [picked, setPicked] = React.useState<{ pai: string; drawn: boolean } | null>(null);
@@ -192,7 +192,7 @@ export function GameView({ ai, settings, onSettings, onHome }: { ai: AiClient; s
         {!legal && !reveal && !end && <span className="muted small">Miai が考えています…</span>}
       </div>
       {settings.counter && <TileCounter left={left} width={width} />}
-      {hintOpen && legal && <HintPanel left={left} result={hint} events={table.events} seat={seat} hand={concealed} onClose={() => setHintOpen(false)} />}
+      {hintOpen && legal && <HintPanel left={left} result={hint} events={table.events} seat={seat} hand={concealed} bot={settings.bot} east={!settings.half} onClose={() => setHintOpen(false)} />}
       {reveal && <RevealView r={reveal} seat={seat} names={NAMES} oya={table.oya} onNext={() => { const f = next.current; next.current = null; setReveal(null); f?.(); }} />}
       {end && <GameEnd scores={end} seat={seat} names={NAMES} onAgain={() => setRound(r => r + 1)} onHome={onHome} />}
     </div>

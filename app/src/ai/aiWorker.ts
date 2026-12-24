@@ -117,7 +117,7 @@ async function handle(id: number, r: AiRequest): Promise<unknown> {
     case 'open': {
       const old = sessions.get(r.key);
       if (old) { wasm!._mikiri_session_destroy(old.ptr); old.ring?.destroy(); }
-      const ptr = cstr(r.bot, b => wasm!._mikiri_session_create_v2(model, r.seat, 0, b, r.topK));
+      const ptr = cstr(r.bot, b => wasm!._mikiri_session_create_v2(model, r.seat, r.east ? 1 : 0, b, r.topK));
       if (!ptr) throw new Error(lastError());
       sessions.set(r.key, { ptr, ring: compute ? compute.createRing() : null });
       return null;
