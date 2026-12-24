@@ -28,14 +28,14 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
   const [sel, setSel] = React.useState<{ rel: number; i: number } | null>(null);
   const [result, setResult] = React.useState<StepAnalysisResult | null | 'loading'>(null);
   const [asked, setAsked] = React.useState<{ p: Position; events: ReturnType<typeof buildPosition>['events'] } | null>(null);
+  /** Folded away once Miai has been asked, so the answer sits right under the rivers and the hand. */
+  const [edit, setEdit] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const clear = () => { setResult(null); setAsked(null); setError(null); };
   const sit = useSituation(clear);
   const { setup, rc, rule } = sit;
   const update = (f: (x: Draft) => Draft) => { setD(o => { const n = f(o); localStorage.setItem(KEY, JSON.stringify(n)); return n; }); clear(); };
   const width = Math.min(document.documentElement.clientWidth, 560);
-  const resRef = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => { if (result && result !== 'loading') { const t = setTimeout(() => resRef.current?.scrollIntoView({ block: 'start' }), 80); return () => clearTimeout(t); } }, [result]);
 
   const me = seatOf(setup);
   const toSeat = (rel: number) => (me + rel) % 4;
@@ -78,7 +78,7 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
 
   const ask = async () => {
     if (!built.built) return;
-    setAsked({ p, events: built.built.events }); setResult('loading'); setError(null);
+    setEdit(false); setSel(null); setAsked({ p, events: built.built.events }); setResult('loading'); setError(null);
     try { await ai.open('detail', me, bot); setResult(await ai.feed('detail', built.built.events, true)); }
     catch (e) { setResult(null); setError(String((e as Error)?.message ?? e)); }
   };
@@ -95,17 +95,17 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
     <div className="game nanikiru" style={{ width }}>
       <div className="topbar">
         <button className="link" onClick={onHome}>← トップへ</button>
+        <b>何切る（詳細）</b>
         <span className="muted small">Miai Mahjong by nanomena</span>
       </div>
-      <h2 className="nk-title">何切る（詳細）</h2>
-      <p className="muted small nk-lead">4人の捨て牌を切られた順に入れ、鳴き・リーチ・ツモ切りも付けると、その局面で Miai が何を選ぶかを出します。</p>
+      {edit && !all.length && <p className="muted small nk-lead">4人の捨て牌を切られた順に入れ、鳴き・リーチ・ツモ切りも付けると、その局面で Miai が何を選ぶかを出します。</p>}
 
-      <div className="dt-mode">
+      {edit && <div className="dt-mode">
         <button className={`tg${!d.answer ? ' on' : ''}`} onClick={() => update(x => ({ ...x, answer: false }))}>自分のツモ番</button>
         <button className={`tg${d.answer ? ' on' : ''}`} onClick={() => update(x => ({ ...x, answer: true, drawn: null }))}>他家の捨て牌に答える（鳴くか）</button>
-      </div>
+      </div>}
 
-      <div className="dt-rows">
+      <div className={`dt-rows${edit ? '' : ' fold'}`} onClickCapture={() => setEdit(true)}>
         {[0, 1, 2, 3].map(rel => (
           <div key={rel} className={`dt-row${target.kind === 'river' && target.rel === rel ? ' on' : ''}`} onClick={() => setTarget({ kind: 'river', rel })}>
             <span className="dt-name">{REL[rel]}の河</span>
@@ -137,6 +137,13 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
         </div>
       </div>
 
+      {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
+      {noChoice && <p className="nk-note">この局面では、あなたに選べる行動がありません（鳴けない牌など）。</p>}
+      {asked && result !== null && !noChoice && <HintPanel left={left} result={result} events={asked.events} seat={asked.p.me} hand={handNow} onClose={() => { clear(); setEdit(true); }} />}
+      {asked && result && result !== 'loading' && !noChoice && (
+        <ValuePanel result={result} seat={asked.p.me} setup={setup} rule={rule} allLast={setup.bakaze === (rc.length === 'half' ? 'S' : 'E') && setup.kyoku === 4} />
+      )}
+
       {selEntry && sel && (
         <div className="dt-edit">
           <div className="dt-edit-head"><b>{REL[sel.rel]}の{sel.i + 1}枚目：{tileJa(selEntry.pai)}</b><button className="link" onClick={() => setSel(null)}>閉じる</button></div>
@@ -167,6 +174,7 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
         </div>
       )}
 
+      {edit && <>
       <p className="nk-step">{target.kind === 'dora' ? 'ドラ表示牌をタップ' : target.kind === 'hand' ? (d.hand.length < need ? `手牌をタップ（あと${need - d.hand.length}枚）` : d.answer ? '手牌はそろいました' : d.drawn ? '手牌とツモがそろいました' : 'ツモ牌をタップ') : `${REL[target.rel]}の捨て牌を、切られた順にタップ`}</p>
       <div className={`nk-palette${target.kind === 'dora' ? ' dora' : ''}`}>
         {ROWS.map((row, r) => (
@@ -186,6 +194,7 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
         <button onClick={undo}>1枚戻す</button>
         <button onClick={() => { if (confirm('入れた局面を全部消しますか？')) { update(() => empty); setSel(null); } }}>全部消す</button>
       </div>
+      </>}
 
       <SituationFields {...sit} />
 
@@ -195,16 +204,9 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
           <Board s={preview} size={width - 36} open={null} />
         </details>
       )}
-      <div ref={resRef} />
-      {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
-      {noChoice && <p className="nk-note">この局面では、あなたに選べる行動がありません（鳴けない牌など）。</p>}
-      {asked && result !== null && !noChoice && <HintPanel left={left} result={result} events={asked.events} seat={asked.p.me} hand={handNow} onClose={clear} />}
-      {asked && result && result !== 'loading' && !noChoice && (
-        <ValuePanel result={result} seat={asked.p.me} setup={setup} rule={rule} allLast={setup.bakaze === (rc.length === 'half' ? 'S' : 'E') && setup.kyoku === 4} />
-      )}
       <p className="muted small nk-note">点数は「今の点数」（このリーチ棒を払った後）で入れてください。暗槓・明槓・加槓はまだ入れられません。自分の捨て牌は、すべてツモ切り扱いで Miai に渡しています。</p>
       <div className="nk-bar">
-        <span className={`msg${built.error ? ' warn' : ''}`}>{result === 'loading' ? 'Miai が考えています…' : built.error ?? '準備できました'}</span>
+        <span className={`msg${built.error ? ' warn' : ''}`}>{result === 'loading' ? 'Miai が考えています…' : built.error ?? (result ? '河や手牌をタップすると直して聞き直せます' : '準備できました')}</span>
         <button className="primary" disabled={!built.built || result === 'loading'} onClick={ask}>Miai に聞く</button>
       </div>
     </div>
