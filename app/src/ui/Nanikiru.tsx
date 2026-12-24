@@ -9,7 +9,6 @@ import { Tile } from './Tile.tsx';
 import { HandRow, moveSlot, slotOf, sortSlots, type Slot } from './HandRow.tsx';
 import { HintPanel } from './HintPanel.tsx';
 import { PhotoButton, type PhotoTile } from './Photo.tsx';
-import { ValuePanel } from './ValuePanel.tsx';
 import { SituationFields, useSituation, seatOf, scoresBySeat, type Setup } from './Situation.tsx';
 
 const WINDS = ['E', 'S', 'W', 'N'];
@@ -69,7 +68,7 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
   const [edit, setEdit] = React.useState(true);
   const [note, setNote] = React.useState('');
   const sit = useSituation(() => clearResult());
-  const { setup, rc, rule } = sit;
+  const { setup } = sit;
   const [result, setResult] = React.useState<StepAnalysisResult | null | 'loading'>(null);
   const [asked, setAsked] = React.useState<{ events: MjaiEvent[]; hand: string[]; seat: number; setup: Setup } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -203,9 +202,6 @@ export function Nanikiru({ ai, bot, onHome }: { ai: AiClient; bot: string; onHom
       {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
 
       {asked && result !== null && <HintPanel left={left} result={result} events={asked.events} seat={asked.seat} hand={asked.hand} onClose={() => { clearResult(); setEdit(true); }} />}
-      {asked && result && result !== 'loading' && (
-        <ValuePanel result={result} seat={asked.seat} setup={asked.setup} rule={rule} allLast={asked.setup.bakaze === (rc.length === 'half' ? 'S' : 'E') && asked.setup.kyoku === 4} />
-      )}
       {asked && result && result !== 'loading' && (
         <p className="muted small nk-note">
           {tileJa(dora ?? '')}表示・{asked.setup.bakaze === 'E' ? '東' : '南'}{asked.setup.kyoku}局・{WIND[asked.setup.jikaze]}家・1巡目として聞いています。

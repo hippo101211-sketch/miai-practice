@@ -9,7 +9,6 @@ import { kindOf, sortTiles, tileJa } from '../game/tiles.ts';
 import { Tile } from './Tile.tsx';
 import { Board } from './Board.tsx';
 import { HintPanel } from './HintPanel.tsx';
-import { ValuePanel } from './ValuePanel.tsx';
 import { ROWS, canAdd, count } from './Nanikiru.tsx';
 import { SituationFields, useSituation, seatOf, scoresBySeat } from './Situation.tsx';
 
@@ -33,7 +32,7 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
   const [error, setError] = React.useState<string | null>(null);
   const clear = () => { setResult(null); setAsked(null); setError(null); };
   const sit = useSituation(clear);
-  const { setup, rc, rule } = sit;
+  const { setup } = sit;
   const update = (f: (x: Draft) => Draft) => { setD(o => { const n = f(o); localStorage.setItem(KEY, JSON.stringify(n)); return n; }); clear(); };
   const width = Math.min(document.documentElement.clientWidth, 560);
 
@@ -142,9 +141,6 @@ export function Detail({ ai, bot, onHome }: { ai: AiClient; bot: string; onHome:
       {error && <p className="error small">Miai に聞けませんでした：{error}</p>}
       {noChoice && <p className="nk-note">この局面では、あなたに選べる行動がありません（鳴けない牌など）。</p>}
       {asked && result !== null && !noChoice && <HintPanel left={left} result={result} events={asked.events} seat={asked.p.me} hand={handNow} onClose={() => { clear(); setEdit(true); }} />}
-      {asked && result && result !== 'loading' && !noChoice && (
-        <ValuePanel result={result} seat={asked.p.me} setup={setup} rule={rule} allLast={setup.bakaze === (rc.length === 'half' ? 'S' : 'E') && setup.kyoku === 4} />
-      )}
 
       {selEntry && sel && (
         <div className="dt-edit">
