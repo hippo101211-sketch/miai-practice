@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Reveal } from '../game/driver.ts';
+import { doraCounts } from '../game/dora.ts';
 import { YAKU, WIND, sortTiles } from '../game/tiles.ts';
 import { Tile } from './Tile.tsx';
 
@@ -15,20 +16,29 @@ export function RevealView({ r, seat, names, oya, onNext }: { r: Reveal; seat: n
           const win = r.wins.find(w => w.seat === h.actor);
           const hand = r.hands[h.actor as number];
           const tsumo = h.actor === h.target;
+          const ron = tsumo ? null : r.ron;
+          const ura = (h.ura_markers as string[] | undefined) ?? [];
+          // A kan can turn a new indicator in the same step as the win.
+          const dora = [...r.dora, ...r.events.slice(0, r.events.indexOf(h)).filter(e => e.type === 'dora').map(e => e.dora_marker as string)];
+          const n = doraCounts([...hand.hand, ...hand.melds.flat(), ...(ron ? [ron] : [])], dora, ura);
           return (
             <div key={k} className="win">
               <h3>{names[rel(h.actor as number)]} の{tsumo ? 'ツモ' : 'ロン'}和了{!tsumo ? `（放銃：${names[rel(h.target as number)]}）` : ''}</h3>
               <div className="win-hand">
-                {sortTiles(hand.hand).map((t, i) => <Tile key={i} pai={t} w={22} />)}
+                {sortTiles(hand.hand).map((t, i) => <Tile key={i} pai={t} w={20} />)}
+                {ron && <span className="ron"><Tile pai={ron} w={20} /></span>}
                 {hand.melds.map((m, i) => <span key={i} className="meld">{m.map((t, j) => <Tile key={j} pai={t} w={18} />)}</span>)}
               </div>
               {win && (
                 <>
-                  <div className="yaku">{win.yaku.map((y, i) => <span key={i}>{YAKU[y] ?? `役${y}`}</span>)}</div>
+                  <div className="yaku">{[...win.yaku.filter(y => !n[y]), ...win.yaku.filter(y => n[y])].map((y, i) => <span key={i}>{YAKU[y] ?? `役${y}`}{n[y] ? n[y] : ''}</span>)}</div>
                   <div className="han">{win.yakuman ? '役満' : `${win.han}翻 ${win.fu}符`}</div>
                 </>
               )}
-              {(h.ura_markers as string[] | undefined)?.length ? <div className="ura">裏ドラ表示：{(h.ura_markers as string[]).map((t, i) => <Tile key={i} pai={t} w={16} />)}</div> : null}
+              <div className="ura">
+                <span>ドラ表示：{dora.map((t, i) => <Tile key={i} pai={t} w={18} />)}</span>
+                {ura.length > 0 && <span>裏ドラ表示：{ura.map((t, i) => <Tile key={i} pai={t} w={18} />)}</span>}
+              </div>
             </div>
           );
         })}

@@ -3,6 +3,7 @@ import initEngine, { Game } from '../engine/mahjong_engine.js';
 import engineUrl from '../engine/mahjong_engine_bg.wasm?url';
 import { AiClient } from '../ai/client.ts';
 import type { MjaiEvent, StepAnalysisResult } from '../ai/protocol.ts';
+import { ronTile } from './dora.ts';
 import { applyEvents, emptyTable } from './table.ts';
 
 export type Action = MjaiEvent;
@@ -10,6 +11,8 @@ export type Action = MjaiEvent;
 export interface Reveal {
   hands: { hand: string[]; melds: string[][] }[];
   dora: string[];
+  /** The tile a ron was called on; null when self-drawn. */
+  ron: string | null;
   events: MjaiEvent[];
   wins: { seat: number; han: number; fu: number; yaku: number[]; yakuman: boolean }[];
 }
@@ -113,7 +116,7 @@ export class Driver {
       const err = g.step(JSON.stringify(moves));
       if (err) throw new Error(err);
       const rv = g.take_reveal();
-      if (rv) { await this.hooks.onReveal(JSON.parse(rv) as Reveal); pull(); }
+      if (rv) { await this.hooks.onReveal({ ...JSON.parse(rv), ron: ronTile(JSON.parse(g.log())) } as Reveal); pull(); }
     }
     if (g.done()) { pull(); this.hooks.onGameEnd([...g.scores()], JSON.parse(g.log())); }
   }

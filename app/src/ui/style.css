@@ -80,7 +80,9 @@ a { color: #9fd8ff; }
 .win-hand { display: flex; flex-wrap: wrap; gap: 1px; align-items: flex-end; margin: 4px 0; }
 .yaku { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 14px; margin: 4px 0; }
 .han { font-weight: 700; margin: 2px 0 6px; }
-.ura { font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.ura { font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.ura span { display: inline-flex; align-items: center; gap: 2px; }
+.win-hand .ron { margin-left: 6px; }
 .deltas { width: 100%; border-collapse: collapse; margin: 8px 0; }
 .deltas td { padding: 4px; border-bottom: 1px solid #ddd6c2; }
 .deltas td:not(:first-child) { text-align: right; }
